@@ -1,0 +1,174 @@
+// Expense & income tracker data model.
+// Money is stored as integer minor units (qəpik). All timestamps are timestamptz,
+// which is required for correct `AT TIME ZONE` month/day bucketing in stats queries.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TransactionType {
+  EXPENSE
+  INCOME
+}
+
+model User {
+  id           String   @id @default(cuid())
+  /// Always stored lowercased + trimmed.
+  email        String   @unique @db.VarChar(254)
+  passwordHash String
+  name         String   @db.VarChar(80)
+  /// ISO 4217 code. Only AZN is offered in the UI for now.
+  currency     String   @default("AZN") @db.VarChar(3)
+  /// IANA timezone; months/days are computed in this zone.
+  timezone     String   @default("Asia/Baku") @db.VarChar(64)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  // Deleting a user deletes everything below (ON DELETE CASCADE).
+  categories    Category[]
+  transactions  Transaction[]
+  monthlyItems  MonthlyItem[]
+  refreshTokens RefreshToken[]
+}
+
+model Category {
+  id          String          @id @default(cuid())
+  userId      String
+  name        String          @db.VarChar(40)
+  /// Emoji string (e.g. "🛒") or an icon key.
+  avatar      String          @db.VarChar(32)
+  /// Hex color, "#RRGGBB".
+  color       String          @db.VarChar(7)
+  /// Expense or income category. Fixed once created. Transactions use expense categories;
+  /// monthly items use a category of their own type.
+  type        TransactionType @default(EXPENSE)
+  /// "Əsas xərc": large fixed monthly costs. Always false for income (CHECK in migration).
+  isEssential Boolean         @default(false)
+  isArchived  Boolean         @default(false)
+  sortOrder   Int             @default(0)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  monthlyItems MonthlyItem[]
+
+  /// The same name may exist once as an expense and once as an income category.
+  @@unique([userId, type, name])
+  /// Target of Transaction's composite FK: a transaction's category belongs to the same user.
+  @@unique([id, userId])
+  @@index([userId, sortOrder])
+}
+
+/// A day-level expense. (Income is month-based: see MonthlyItem.)
+model Transaction {
+  id          String   @id @default(cuid())
+  userId      String
+  categoryId  String
+  /// Positive integer, in qəpik (CHECK constraint in migration).
+  amountMinor Int
+  /// Optional description ("Açıqlama"), trimmed; empty is stored as null.
+  description String?  @db.VarChar(500)
+  /// Per-transaction "Əsas xərc" override; null = use the category's isEssential.
+  /// Effective value: COALESCE("Transaction"."isEssential", "Category"."isEssential").
+  isEssential Boolean?
+  /// When the money was spent (UTC instant).
+  spentAt     DateTime @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// NoAction (checked at the end of the statement), so deleting a user can cascade to
+  /// both categories and transactions; deleting a used category on its own still fails.
+  category Category @relation(fields: [categoryId, userId], references: [id, userId], onDelete: NoAction)
+
+  @@index([userId, spentAt])
+  @@index([categoryId])
+}
+
+/// Month-based income or fixed monthly expense ("Aylıq"): no date, covers whole months
+/// from startMonth to endMonth (null = no end; one-time items have endMonth = startMonth).
+/// Months are plain "YYYY-MM" strings (no timezone logic). CHECKs in the migration:
+/// month format, endMonth >= startMonth, income never essential.
+model MonthlyItem {
+  id          String          @id @default(cuid())
+  userId      String
+  type        TransactionType
+  categoryId  String
+  title       String          @db.VarChar(60)
+  /// "Əsas xərc" (expense items only).
+  isEssential Boolean         @default(false)
+  startMonth  String          @db.VarChar(7)
+  endMonth    String?         @db.VarChar(7)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Same composite FK as Transaction: the category belongs to the same user.
+  category  Category              @relation(fields: [categoryId, userId], references: [id, userId], onDelete: NoAction)
+  amounts   MonthlyItemAmount[]
+  overrides MonthlyItemOverride[]
+
+  @@index([userId])
+  @@index([categoryId])
+}
+
+/// Amount history: the amount for month M is the version with the latest effectiveFrom <= M.
+model MonthlyItemAmount {
+  id            String @id @default(cuid())
+  monthlyItemId String
+  effectiveFrom String @db.VarChar(7)
+  /// Positive, in qəpik (CHECK in migration).
+  amountMinor   Int
+
+  item MonthlyItem @relation(fields: [monthlyItemId], references: [id], onDelete: Cascade)
+
+  @@unique([monthlyItemId, effectiveFrom])
+}
+
+/// Single-month exception: skip the month, or replace its amount (amountMinor).
+model MonthlyItemOverride {
+  id            String  @id @default(cuid())
+  monthlyItemId String
+  month         String  @db.VarChar(7)
+  amountMinor   Int?
+  isSkipped     Boolean @default(false)
+
+  item MonthlyItem @relation(fields: [monthlyItemId], references: [id], onDelete: Cascade)
+
+  @@unique([monthlyItemId, month])
+}
+
+/// One row per issued refresh token. All tokens issued from one login share a familyId.
+///
+/// State of a token:
+///   active   — revokedAt = null and replacedAt = null
+///   rotated  — replacedAt set (a successor was issued). Within the 20 s grace window it is
+///              accepted exactly once more; accepting it sets revokedAt.
+///   revoked  — revokedAt set (logout, grace already used, expiry, or reuse detection)
+model RefreshToken {
+  id         String    @id @default(cuid())
+  userId     String
+  /// SHA-256 (hex) of the raw token; the raw token only ever lives in the cookie.
+  tokenHash  String    @unique @db.VarChar(64)
+  /// Identifies the login session; reuse detection revokes the whole family.
+  familyId   String
+  /// Time of the first login of this family (copied to every rotated token).
+  /// The family can never live longer than createdAt + 90 days.
+  createdAt  DateTime  @db.Timestamptz(3)
+  /// Sliding expiry: min(issue time + 30 days, createdAt + 90 days).
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  /// When this token was rotated (replaced by a newer one in the family).
+  replacedAt DateTime? @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
