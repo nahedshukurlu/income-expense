@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   // Cache Components / PPR from the template add constraints without benefit here.
   transpilePackages: ['@expense/shared'],
   poweredByHeader: false,
+  // PostHog's endpoints end with a slash (/ingest-xr/e/); don't redirect them.
+  skipTrailingSlashRedirect: true,
   turbopack: {
     rules: {
       '*.css': {
@@ -19,7 +21,19 @@ const nextConfig: NextConfig = {
     },
   },
   async rewrites() {
-    return [{ source: '/api/v1/:path*', destination: `${API_ORIGIN}/api/v1/:path*` }];
+    return [
+      { source: '/api/v1/:path*', destination: `${API_ORIGIN}/api/v1/:path*` },
+      // PostHog (EU) reverse proxy. Assets have their own host, so they go before the catch-all.
+      {
+        source: '/ingest-xr/static/:path*',
+        destination: 'https://eu-assets.i.posthog.com/static/:path*',
+      },
+      {
+        source: '/ingest-xr/array/:path*',
+        destination: 'https://eu-assets.i.posthog.com/array/:path*',
+      },
+      { source: '/ingest-xr/:path*', destination: 'https://eu.i.posthog.com/:path*' },
+    ];
   },
   async headers() {
     return [

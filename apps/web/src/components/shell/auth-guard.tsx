@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { ErrorState } from '@/components/common/states';
 import { Skeleton } from '@/components/ui/skeleton';
+import { identifyUser } from '@/lib/analytics';
 import { isUnauthorized, onSessionEnded } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/queries';
@@ -21,6 +22,12 @@ export function AuthGuard({ children }: { children: ReactNode }) {
     onSessionEnded(endSession);
     return () => onSessionEnded(null);
   }, [endSession]);
+
+  // App opened with an existing session.
+  const userId = me.data?.id;
+  useEffect(() => {
+    if (userId) identifyUser(userId);
+  }, [userId]);
 
   // Signed out (error 401, or the session was ended in this tab): go to /login.
   const unauthorized = (me.isError && isUnauthorized(me.error)) || me.data === null;

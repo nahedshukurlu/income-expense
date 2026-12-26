@@ -13,6 +13,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type AuthResponse } from '@ex
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { identifyUser, trackEvent } from '@/lib/analytics';
 import { api, errorMessage } from '@/lib/api';
 import { getT, useT } from '@/lib/i18n';
 import { qk, useMe } from '@/lib/queries';
@@ -74,6 +75,8 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         method: 'POST',
         body: isRegister ? values : { email: values.email, password: values.password },
       });
+      identifyUser(user.id);
+      trackEvent(isRegister ? 'signed_up' : 'logged_in');
       queryClient.clear();
       queryClient.setQueryData(qk.me, user);
       router.replace('/');

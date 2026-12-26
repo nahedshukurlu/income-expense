@@ -222,8 +222,12 @@ scripts/setup-local-db.sh creates the local role and databases
   Russian the client shows its own message for the error code. CSV exports and the default
   category names created at registration stay Azerbaijani.
 - **PWA**: Serwist (Turbopack integration) precaches the app shell and all screens;
-  `/api/*` is never cached by the service worker. An offline banner explains that
+  `/api/*` and `/ingest-xr/*` are never cached by the service worker. An offline banner explains that
   changes are sent when the connection returns.
+- **Analytics** (optional): PostHog EU through the first-party `/ingest-xr/*` rewrites.
+  Users are identified by id only; the custom events (`apps/web/src/lib/analytics.ts`)
+  carry no amounts, descriptions or category names, and autocapture is off because it
+  would send the text of clicked elements.
 
 ## Environment variables
 
@@ -241,9 +245,10 @@ scripts/setup-local-db.sh creates the local role and databases
 
 **Web** (`apps/web/.env.local`)
 
-| Variable     | Example                 | Notes                                                            |
-| ------------ | ----------------------- | ---------------------------------------------------------------- |
-| `API_ORIGIN` | `http://localhost:4000` | server-side only; target of the `/api/v1/*` rewrite (build time) |
+| Variable                            | Example                 | Notes                                                              |
+| ----------------------------------- | ----------------------- | ------------------------------------------------------------------ |
+| `API_ORIGIN`                        | `http://localhost:4000` | server-side only; target of the `/api/v1/*` rewrite (build time)   |
+| `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | `phc_…`                 | optional; PostHog project token (build time). Empty = no analytics |
 
 ## Deployment
 
@@ -288,11 +293,15 @@ Check: `curl https://<api-host>/api/v1/health` → `{"status":"ok"}`.
 1. Import the repo, **Root Directory = `apps/web`**, framework Next.js. Vercel detects
    pnpm and installs the whole workspace.
 2. Environment variable: `API_ORIGIN=https://<api-host>` (no trailing slash).
-   It is read by `next.config.ts` at build time:
+   Optional: `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` turns on analytics.
+   `API_ORIGIN` is read by `next.config.ts` at build time:
 
    ```ts
    async rewrites() {
-     return [{ source: '/api/v1/:path*', destination: `${API_ORIGIN}/api/v1/:path*` }];
+     return [
+       { source: '/api/v1/:path*', destination: `${API_ORIGIN}/api/v1/:path*` },
+       // …PostHog proxy
+     ];
    }
    ```
 

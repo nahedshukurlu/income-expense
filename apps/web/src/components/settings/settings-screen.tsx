@@ -32,6 +32,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { resetAnalytics, trackEvent } from '@/lib/analytics';
 import { api, apiFetch, errorMessage } from '@/lib/api';
 import { getT, useT } from '@/lib/i18n';
 import { qk, useUser } from '@/lib/queries';
@@ -76,7 +77,10 @@ export function SettingsScreen() {
   const logout = useMutation({
     mutationFn: () => api('/auth/logout', { method: 'POST' }),
     // Even if the request fails (e.g. offline), the user is signed out on this device.
-    onSettled: endSession,
+    onSettled: () => {
+      endSession();
+      resetAnalytics();
+    },
   });
 
   return (
@@ -203,6 +207,8 @@ function DeleteAccountDialog({
     mutationFn: (body: DeleteMeBody) => api<void>('/auth/me', { method: 'DELETE', body }),
     onSuccess: () => {
       endSession();
+      trackEvent('account_deleted');
+      resetAnalytics();
       toast.success(t.deleted);
     },
     onError: (err) => {

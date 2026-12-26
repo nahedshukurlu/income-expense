@@ -8,6 +8,7 @@ import type {
   SetMonthlyAmountBody,
   UpdateMonthlyItemBody,
 } from '@expense/shared';
+import { trackEvent } from './analytics';
 import { api, errorMessage } from './api';
 import { useT } from './i18n';
 import { qk } from './queries';
@@ -34,7 +35,10 @@ export function useCreateMonthlyItem() {
   return useMutation({
     mutationFn: (body: CreateMonthlyItemBody) =>
       api<MonthlyItem>('/monthly-items', { method: 'POST', body }),
-    onSuccess: () => toast.success(t.transaction.monthlyCreated),
+    onSuccess: () => {
+      toast.success(t.transaction.monthlyCreated);
+      trackEvent('monthly_item_created');
+    },
     onError,
     onSettled: refresh,
   });

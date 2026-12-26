@@ -18,6 +18,8 @@ const serwist = new Serwist({
   runtimeCaching: [
     // Private API data is never stored by the service worker.
     { matcher: ({ url }) => url.pathname.startsWith('/api/'), handler: new NetworkOnly() },
+    // Analytics (PostHog proxy) always goes to the network; the defaults below would cache it.
+    { matcher: ({ url }) => url.pathname.startsWith('/ingest-xr/'), handler: new NetworkOnly() },
     ...defaultCache,
   ],
   fallbacks: {

@@ -8,6 +8,7 @@ import {
   type Transaction,
   type UpdateTransactionBody,
 } from '@expense/shared';
+import { trackEvent } from './analytics';
 import { api, errorMessage } from './api';
 import { useT } from './i18n';
 import { useCategoryMap, useUser } from './queries';
@@ -55,6 +56,7 @@ export function useCreateTransaction() {
     onSuccess: (saved, _body, ctx) => {
       applyTransactionChange(qc, timezone, categories, ctx.optimistic, saved);
       toast.success(t.transaction.created);
+      trackEvent('transaction_created');
     },
     onError: (err, _body, ctx) => {
       if (ctx) restoreSnapshot(qc, ctx.snapshot);
