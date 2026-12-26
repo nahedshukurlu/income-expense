@@ -9,9 +9,31 @@ interface AuthPluginOptions {
   now: () => Date;
 }
 
-/** Adds `app.authenticate`, a preHandler that sets `request.userId` from the access cookie. */
+/** A client-supplied PostHog tracing header: analytics context only, never authentication. */
+function tracingHeader(request: FastifyRequest, name: string): string | undefined {
+  const value = request.headers[name];
+  return typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : undefined;
+}
+
+/**
+ * Adds `app.authenticate`, a preHandler that sets `request.userId` from the access cookie,
+ * and runs each request inside a PostHog context carrying the same identity.
+ */
 export default fp<AuthPluginOptions>(async (app, { secret, now }) => {
   app.decorateRequest('userId', '');
+
+  // preValidation runs after body parsing, which would otherwise drop the async context.
+  app.addHook('preValidation', (request, _reply, done) => {
+    if (!app.posthog) return done();
+    const token = request.cookies[ACCESS_COOKIE];
+    const result = token ? verifyAccessToken(token, secret, now()) : undefined;
+    const distinctId = result?.ok
+      ? result.userId
+      : tracingHeader(request, 'x-posthog-distinct-id');
+    const sessionId = tracingHeader(request, 'x-posthog-session-id');
+    app.posthog.withContext({ distinctId, sessionId }, done);
+  });
+
   app.decorate('authenticate', async (request: FastifyRequest) => {
     const token = request.cookies[ACCESS_COOKIE];
     if (!token) throw Errors.unauthorized();

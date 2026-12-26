@@ -1,3 +1,4 @@
+import { SeverityNumber, type Logger } from '@opentelemetry/api-logs';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
@@ -8,6 +9,7 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
+import type { PostHog } from 'posthog-node';
 import { z } from 'zod';
 import type { Db } from './db.ts';
 import type { Env } from './env.ts';
@@ -34,6 +36,10 @@ export interface AppDeps {
   now?: () => Date;
   /** Max login/register attempts per IP per minute. Default 10. */
   authRateLimit?: number;
+  /** PostHog client, exposed as `app.posthog`. Null when PostHog is not configured. */
+  posthog?: PostHog | null;
+  /** Logger whose records are exported to PostHog Logs. Null when PostHog is not configured. */
+  posthogLogger?: Logger | null;
 }
 
 /** True when Postgres can't be reached (server down, wrong host/port, Prisma P1001/P1002). */
@@ -62,6 +68,8 @@ export function buildApp({
   db,
   now = () => new Date(),
   authRateLimit = 10,
+  posthog = null,
+  posthogLogger = null,
 }: AppDeps): FastifyInstance {
   const isProd = env.NODE_ENV === 'production';
   const app = Fastify({
@@ -78,6 +86,8 @@ export function buildApp({
     bodyLimit: 64 * 1024,
   });
 
+  app.decorate('posthog', posthog);
+
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
@@ -93,6 +103,31 @@ export function buildApp({
       }
       return reply.status(400).send(sendError(Errors.validation(fields)));
     }
+    const status = error.statusCode ?? 500;
+    // Report server-side failures to PostHog; 4xx responses are the client's doing.
+    if (
+      isResponseSerializationError(error) ||
+      isDatabaseUnreachable(error) ||
+      status < 400 ||
+      status >= 500
+    ) {
+      // userId stays '' until `authenticate` has run.
+      app.posthog?.captureException(error, { distinctId: request.userId || undefined });
+      // Metadata only: no error message, URL parameters or request data.
+      posthogLogger?.emit({
+        severityNumber: SeverityNumber.ERROR,
+        severityText: 'ERROR',
+        body: 'request failed',
+        attributes: {
+          method: request.method,
+          route: request.routeOptions.url,
+          status_code:
+            !isResponseSerializationError(error) && isDatabaseUnreachable(error) ? 503 : 500,
+          error_name: error.name,
+          posthogDistinctId: request.userId || undefined,
+        },
+      });
+    }
     if (isResponseSerializationError(error)) {
       request.log.error(
         { err: error, issues: error.cause.issues },
@@ -104,7 +139,6 @@ export function buildApp({
       request.log.error({ err: error }, 'database unreachable');
       return reply.status(503).send(sendError(Errors.databaseUnavailable()));
     }
-    const status = error.statusCode ?? 500;
     if (status === 429) return reply.status(429).send(sendError(Errors.rateLimited()));
     if (status >= 400 && status < 500) {
       // Malformed JSON, wrong content type, body too large, …

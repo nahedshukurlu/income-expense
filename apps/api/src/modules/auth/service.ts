@@ -146,13 +146,17 @@ export class AuthService {
     throw Errors.refreshInvalid();
   }
 
-  /** Revokes the whole login session (token family) the given refresh token belongs to. */
-  async logout(rawToken: string | undefined): Promise<void> {
+  /**
+   * Revokes the whole login session (token family) the given refresh token belongs to.
+   * Returns the session owner's id, if the token was known.
+   */
+  async logout(rawToken: string | undefined): Promise<string | undefined> {
     if (!rawToken) return;
     const token = await this.db.refreshToken.findUnique({
       where: { tokenHash: hashToken(rawToken) },
     });
     if (token) await this.revokeFamily(token.familyId, this.now());
+    return token?.userId;
   }
 
   async getMe(userId: string): Promise<User> {
