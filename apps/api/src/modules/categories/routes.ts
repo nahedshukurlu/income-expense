@@ -24,8 +24,18 @@ export async function categoryRoutes(
   r.post(
     '/categories',
     { schema: { body: createCategoryBodySchema, response: { 201: categorySchema } } },
-    async (request, reply) =>
-      reply.status(201).send(await service.create(request.userId, request.body)),
+    async (request, reply) => {
+      const category = await service.create(request.userId, request.body);
+      request.server.posthog?.capture({
+        event: 'category_created',
+        properties: {
+          category_id: category.id,
+          category_type: category.type,
+          is_essential: category.isEssential,
+        },
+      });
+      return reply.status(201).send(category);
+    },
   );
 
   r.patch(
@@ -43,6 +53,13 @@ export async function categoryRoutes(
   r.delete(
     '/categories/:id',
     { schema: { params: idParamsSchema, response: { 200: deleteCategoryResponseSchema } } },
-    async (request) => service.remove(request.userId, request.params.id),
+    async (request) => {
+      const response = await service.remove(request.userId, request.params.id);
+      request.server.posthog?.capture({
+        event: 'category_removed',
+        properties: { category_id: request.params.id, result: response.result },
+      });
+      return response;
+    },
   );
 }

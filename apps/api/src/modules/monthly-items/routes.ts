@@ -41,6 +41,10 @@ export async function monthlyItemRoutes(
   r.get('/monthly-items/export.csv', async (request, reply) => {
     const csv = await service.exportCsv(request.userId);
     const date = now().toISOString().slice(0, 10);
+    request.server.posthog?.capture({
+      event: 'data_exported',
+      properties: { dataset: 'monthly_items', format: 'csv' },
+    });
     return reply
       .header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="ayliq-${date}.csv"`)
@@ -50,8 +54,20 @@ export async function monthlyItemRoutes(
   r.post(
     '/monthly-items',
     { schema: { body: createMonthlyItemBodySchema, response: { 201: monthlyItemSchema } } },
-    async (request, reply) =>
-      reply.status(201).send(await service.create(request.userId, request.body)),
+    async (request, reply) => {
+      const item = await service.create(request.userId, request.body);
+      request.server.posthog?.capture({
+        event: 'monthly_item_created',
+        properties: {
+          monthly_item_id: item.id,
+          category_id: item.categoryId,
+          item_type: item.type,
+          is_essential: item.isEssential,
+          is_recurring: item.isRecurring,
+        },
+      });
+      return reply.status(201).send(item);
+    },
   );
 
   r.patch(
@@ -75,7 +91,14 @@ export async function monthlyItemRoutes(
         response: { 200: monthlyItemSchema },
       },
     },
-    async (request) => service.setAmount(request.userId, request.params.id, request.body),
+    async (request) => {
+      const item = await service.setAmount(request.userId, request.params.id, request.body);
+      request.server.posthog?.capture({
+        event: 'monthly_item_amount_changed',
+        properties: { monthly_item_id: item.id, item_type: item.type, scope: request.body.scope },
+      });
+      return item;
+    },
   );
 
   const monthAction = {
@@ -84,23 +107,37 @@ export async function monthlyItemRoutes(
     response: { 200: monthlyItemSchema },
   };
 
-  r.post('/monthly-items/:id/skip', { schema: monthAction }, async (request) =>
-    service.skip(request.userId, request.params.id, request.body.month),
-  );
+  r.post('/monthly-items/:id/skip', { schema: monthAction }, async (request) => {
+    const item = await service.skip(request.userId, request.params.id, request.body.month);
+    request.server.posthog?.capture({
+      event: 'monthly_item_skipped',
+      properties: { monthly_item_id: item.id, item_type: item.type, month: request.body.month },
+    });
+    return item;
+  });
 
   r.delete('/monthly-items/:id/skip', { schema: monthAction }, async (request) =>
     service.unskip(request.userId, request.params.id, request.body.month),
   );
 
-  r.post('/monthly-items/:id/stop', { schema: monthAction }, async (request) =>
-    service.stop(request.userId, request.params.id, request.body.month),
-  );
+  r.post('/monthly-items/:id/stop', { schema: monthAction }, async (request) => {
+    const item = await service.stop(request.userId, request.params.id, request.body.month);
+    request.server.posthog?.capture({
+      event: 'monthly_item_stopped',
+      properties: { monthly_item_id: item.id, item_type: item.type, month: request.body.month },
+    });
+    return item;
+  });
 
   r.delete(
     '/monthly-items/:id',
     { schema: { params: idParamsSchema, response: { 204: z.null() } } },
     async (request, reply) => {
       await service.remove(request.userId, request.params.id);
+      request.server.posthog?.capture({
+        event: 'monthly_item_deleted',
+        properties: { monthly_item_id: request.params.id },
+      });
       return reply.status(204).send(null);
     },
   );

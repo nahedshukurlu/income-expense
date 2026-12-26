@@ -25,6 +25,8 @@ const envSchema = z.object({
     .transform((v) => v.split(',').map((s) => s.trim())),
   TRUST_PROXY: trustProxySchema,
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+  POSTHOG_PROJECT_TOKEN: z.string().optional(),
+  POSTHOG_HOST: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

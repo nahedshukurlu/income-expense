@@ -9,6 +9,7 @@ import {
   registerBodySchema,
   updateMeBodySchema,
   userSchema,
+  type User,
 } from '@expense/shared';
 import { REFRESH_COOKIE } from '../../lib/auth-config.ts';
 import { clearAuthCookies, setAuthCookies } from '../../lib/cookies.ts';
@@ -30,6 +31,13 @@ export async function authRoutes(app: FastifyInstance, opts: AuthRouteOptions) {
   // Refresh is called often (every 15 min per tab, plus retries) → looser limit.
   const refreshLimit = { rateLimit: { max: authRateLimit * 6, timeWindow: '1 minute' } };
 
+  // Register and login start with no access cookie, so the request context can't know the user.
+  const identifyUser = (user: User) =>
+    app.posthog?.identify({
+      distinctId: user.id,
+      properties: { email: user.email, name: user.name },
+    });
+
   r.post(
     '/auth/register',
     {
@@ -39,6 +47,8 @@ export async function authRoutes(app: FastifyInstance, opts: AuthRouteOptions) {
     async (request, reply) => {
       const { user, tokens } = await service.register(request.body);
       setAuthCookies(reply, tokens, secureCookies, now());
+      identifyUser(user);
+      request.server.posthog?.capture({ distinctId: user.id, event: 'user_registered' });
       return reply.status(201).send({ user });
     },
   );
@@ -52,6 +62,8 @@ export async function authRoutes(app: FastifyInstance, opts: AuthRouteOptions) {
     async (request, reply) => {
       const { user, tokens } = await service.login(request.body);
       setAuthCookies(reply, tokens, secureCookies, now());
+      identifyUser(user);
+      request.server.posthog?.capture({ distinctId: user.id, event: 'user_logged_in' });
       return { user };
     },
   );
@@ -78,8 +90,12 @@ export async function authRoutes(app: FastifyInstance, opts: AuthRouteOptions) {
     '/auth/logout',
     { schema: { response: { 200: okResponseSchema } } },
     async (request, reply) => {
-      await service.logout(request.cookies[REFRESH_COOKIE]);
+      const userId = await service.logout(request.cookies[REFRESH_COOKIE]);
       clearAuthCookies(reply, secureCookies);
+      // No owner means there was no known session to end.
+      if (userId) {
+        request.server.posthog?.capture({ distinctId: userId, event: 'user_logged_out' });
+      }
       return { ok: true as const };
     },
   );
@@ -110,6 +126,7 @@ export async function authRoutes(app: FastifyInstance, opts: AuthRouteOptions) {
     async (request, reply) => {
       await service.deleteAccount(request.userId, request.body);
       clearAuthCookies(reply, secureCookies);
+      request.server.posthog?.capture({ event: 'account_deleted' });
       return reply.status(204).send(null);
     },
   );

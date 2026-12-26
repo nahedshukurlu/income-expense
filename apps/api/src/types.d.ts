@@ -1,4 +1,5 @@
 import 'fastify';
+import type { PostHog } from 'posthog-node';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -6,6 +7,8 @@ declare module 'fastify' {
     userId: string;
   }
   interface FastifyInstance {
+    /** Null when PostHog is not configured. */
+    posthog: PostHog | null;
     authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }
