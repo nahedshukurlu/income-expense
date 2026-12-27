@@ -83,6 +83,8 @@ export const az = {
     search: 'Ad və ya e-poçt üzrə axtar',
     empty: 'İstifadəçi tapılmadı',
     pages: 'Səhifələr',
+    page: (page: number) => `Səhifə ${page}`,
+    range: (from: number, to: number, total: number) => `${total} nəfərdən ${from}–${to}`,
     previous: 'Əvvəlki',
     next: 'Növbəti',
     user: 'İstifadəçi',

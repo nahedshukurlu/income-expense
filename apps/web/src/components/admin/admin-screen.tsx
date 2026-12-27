@@ -2,8 +2,8 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ChevronDown, Loader2, LogOut } from 'lucide-react';
-import { Fragment, useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Loader2, LogOut } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ADMIN_USERS_PAGE_SIZE,
@@ -14,15 +14,22 @@ import {
 } from '@expense/shared';
 import { EmptyState, ErrorState, PageHeader } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useBackToClose } from '@/hooks/use-back-to-close';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { ApiError, api, errorMessage, isUnauthorized } from '@/lib/api';
 import { monthLabel } from '@/lib/dates';
 import { useT } from '@/lib/i18n';
 import { qk } from '@/lib/queries';
-import { cn } from '@/lib/utils';
 
 const SEARCH_DELAY_MS = 300;
 
@@ -138,7 +145,6 @@ function UserList({
   const t = useT().admin;
   const qc = useQueryClient();
   const [text, setText] = useState<string | null>(null);
-  const pages = Math.max(1, Math.ceil(data.total / ADMIN_USERS_PAGE_SIZE));
 
   useEffect(() => {
     if (text === null) return;
@@ -184,152 +190,229 @@ function UserList({
       ) : (
         <UserTable users={data.items} />
       )}
-      {pages > 1 && (
-        <nav className="mt-4 flex items-center justify-between gap-3" aria-label={t.pages}>
-          <Button
-            variant="outline"
-            className="min-h-11"
-            disabled={page <= 1}
-            onClick={() => onPage(page - 1)}
-          >
-            {t.previous}
-          </Button>
-          <span className="tabular text-sm text-muted-foreground">
-            {page} / {pages}
-          </span>
-          <Button
-            variant="outline"
-            className="min-h-11"
-            disabled={page >= pages}
-            onClick={() => onPage(page + 1)}
-          >
-            {t.next}
-          </Button>
-        </nav>
-      )}
+      {data.total > 0 && <Pagination page={page} total={data.total} onPage={onPage} />}
     </>
+  );
+}
+
+/** First, last and the pages around the current one; `null` is a gap ("…"). */
+function pageNumbers(page: number, pages: number): (number | null)[] {
+  const shown = Array.from({ length: pages }, (_, i) => i + 1).filter(
+    (n) => n === 1 || n === pages || Math.abs(n - page) <= 1,
+  );
+  return shown.flatMap((n, i) => (i > 0 && n - shown[i - 1]! > 1 ? [null, n] : [n]));
+}
+
+function Pagination({
+  page,
+  total,
+  onPage,
+}: {
+  page: number;
+  total: number;
+  onPage: (page: number) => void;
+}) {
+  const t = useT().admin;
+  const pages = Math.ceil(total / ADMIN_USERS_PAGE_SIZE);
+  const from = (page - 1) * ADMIN_USERS_PAGE_SIZE + 1;
+  const to = Math.min(page * ADMIN_USERS_PAGE_SIZE, total);
+  return (
+    <nav
+      className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row"
+      aria-label={t.pages}
+    >
+      <p className="tabular text-sm text-muted-foreground">{t.range(from, to, total)}</p>
+      <div className="flex items-center gap-1">
+        <Button
+          variant="outline"
+          className="size-11"
+          aria-label={t.previous}
+          disabled={page <= 1}
+          onClick={() => onPage(page - 1)}
+        >
+          <ChevronLeft className="size-4" aria-hidden />
+        </Button>
+        {pageNumbers(page, pages).map((n, i) =>
+          n === null ? (
+            <span key={`gap-${i}`} className="px-1 text-muted-foreground" aria-hidden>
+              …
+            </span>
+          ) : (
+            <Button
+              key={n}
+              variant={n === page ? 'default' : 'ghost'}
+              className="tabular size-11"
+              aria-label={t.page(n)}
+              aria-current={n === page ? 'page' : undefined}
+              onClick={() => onPage(n)}
+            >
+              {n}
+            </Button>
+          ),
+        )}
+        <Button
+          variant="outline"
+          className="size-11"
+          aria-label={t.next}
+          disabled={page >= pages}
+          onClick={() => onPage(page + 1)}
+        >
+          <ChevronRight className="size-4" aria-hidden />
+        </Button>
+      </div>
+    </nav>
   );
 }
 
 function UserTable({ users }: { users: AdminUser[] }) {
   const t = useT().admin;
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The user stays set while the dialog closes, so its content doesn't vanish mid-animation.
+  const [selected, setSelected] = useState<AdminUser | null>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  useBackToClose(open, close);
+  const show = (user: AdminUser) => {
+    setSelected(user);
+    setOpen(true);
+  };
   return (
-    <div className="overflow-x-auto rounded-2xl border bg-card">
-      <table className="w-full text-left text-sm whitespace-nowrap">
-        <thead className="border-b text-muted-foreground">
-          <tr className="*:px-4 *:py-3 *:font-medium">
-            <th scope="col">{t.user}</th>
-            <th scope="col">{t.registered}</th>
-            <th scope="col">{t.lastLogin}</th>
-            <th scope="col" className="text-right">
-              {t.transactions}
-            </th>
-            <th scope="col" className="text-right">
-              {t.monthlyItems}
-            </th>
-            <th scope="col">{t.timezone}</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {users.map((u) => {
-            const open = openId === u.id;
-            return (
-              <Fragment key={u.id}>
-                <tr className="*:px-4 *:py-3">
-                  <td>
-                    <button
-                      type="button"
-                      className="flex min-h-11 items-center gap-2 text-left"
-                      aria-expanded={open}
-                      aria-label={`${t.details}: ${u.name}`}
-                      onClick={() => setOpenId(open ? null : u.id)}
-                    >
-                      <ChevronDown
-                        className={cn('size-4 shrink-0 transition-transform', open && 'rotate-180')}
-                        aria-hidden
-                      />
-                      <span>
-                        <span className="block font-medium">{u.name}</span>
-                        <span className="block text-muted-foreground">{u.email}</span>
-                      </span>
-                    </button>
-                  </td>
-                  <td className="tabular">{dateTime(u.createdAt)}</td>
-                  <td className="tabular">{u.lastLoginAt ? dateTime(u.lastLoginAt) : '—'}</td>
-                  <td className="tabular text-right">{u.transactionCount}</td>
-                  <td className="tabular text-right">{u.monthlyItemCount}</td>
-                  <td>{u.timezone}</td>
-                </tr>
-                {open && (
-                  <tr>
-                    <td colSpan={6} className="bg-muted/40 p-4">
-                      <UserDetail id={u.id} />
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <div className="overflow-x-auto rounded-2xl border bg-card">
+        <table className="w-full text-left text-sm whitespace-nowrap">
+          <thead className="border-b text-muted-foreground">
+            <tr className="*:px-4 *:py-3 *:font-medium">
+              <th scope="col">{t.user}</th>
+              <th scope="col">{t.registered}</th>
+              <th scope="col">{t.lastLogin}</th>
+              <th scope="col" className="text-right">
+                {t.transactions}
+              </th>
+              <th scope="col" className="text-right">
+                {t.monthlyItems}
+              </th>
+              <th scope="col">{t.timezone}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {users.map((u) => (
+              // The whole row is clickable; the button inside is for keyboards and screen readers.
+              <tr
+                key={u.id}
+                className="cursor-pointer transition-colors *:px-4 *:py-3 hover:bg-muted/50"
+                onClick={() => show(u)}
+              >
+                <td>
+                  <button
+                    type="button"
+                    className="min-h-11 text-left"
+                    aria-haspopup="dialog"
+                    aria-label={`${t.details}: ${u.name}, ${u.email}`}
+                  >
+                    <span className="block font-medium">{u.name}</span>
+                    <span className="block text-muted-foreground">{u.email}</span>
+                  </button>
+                </td>
+                <td className="tabular">{dateTime(u.createdAt)}</td>
+                <td className="tabular">{u.lastLoginAt ? dateTime(u.lastLoginAt) : '—'}</td>
+                <td className="tabular text-right">{u.transactionCount}</td>
+                <td className="tabular text-right">{u.monthlyItemCount}</td>
+                <td>{u.timezone}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {selected && <UserDialog user={selected} open={open} onClose={close} />}
+    </>
   );
 }
 
-function UserDetail({ id }: { id: string }) {
+function UserDialog({
+  user,
+  open,
+  onClose,
+}: {
+  user: AdminUser;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const t = useT();
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      {/* Rendered outside <main>, so it needs its own ph-no-capture (see app/admin/page.tsx). */}
+      <DialogContent className="ph-no-capture" closeLabel={t.common.close}>
+        <DialogHeader>
+          <DialogTitle>{user.name}</DialogTitle>
+          <DialogDescription>{user.email}</DialogDescription>
+        </DialogHeader>
+        <UserDetail user={user} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function UserDetail({ user }: { user: AdminUser }) {
   const t = useT().admin;
   const detail = useQuery({
-    queryKey: qk.adminUser(id),
-    queryFn: () => api<AdminUserDetail>(`/admin/users/${id}`),
+    queryKey: qk.adminUser(user.id),
+    queryFn: () => api<AdminUserDetail>(`/admin/users/${user.id}`),
   });
   if (detail.isError)
     return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
-  if (!detail.data) return <Skeleton className="h-24 w-full" />;
+  if (!detail.data) return <Skeleton className="h-72 w-full" />;
 
   const d = detail.data;
   const facts = [
+    [t.registered, dateTime(user.createdAt)],
+    [t.lastLogin, user.lastLoginAt ? dateTime(user.lastLoginAt) : '—'],
     [t.lastActivity, d.lastActivityAt ? dateTime(d.lastActivityAt) : '—'],
     [t.sessions, d.activeSessions],
+    [t.transactions, user.transactionCount],
+    [t.monthlyItems, user.monthlyItemCount],
     [t.categories, d.categoryCount],
     [t.currency, d.currency],
-    [t.userId, id],
+    [t.timezone, user.timezone],
+    [t.userId, user.id],
   ] as const;
   return (
-    <div className="flex flex-col gap-6 sm:flex-row sm:gap-12">
-      <dl className="grid grid-cols-[auto_auto] content-start justify-start gap-x-6 gap-y-2">
+    <div className="space-y-5 text-sm">
+      <dl className="divide-y rounded-xl border">
         {facts.map(([label, value]) => (
-          <Fragment key={label}>
+          <div key={label} className="flex justify-between gap-4 px-3 py-2">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="tabular font-medium">{value}</dd>
-          </Fragment>
+            <dd className="tabular min-w-0 text-right font-medium break-words">{value}</dd>
+          </div>
         ))}
       </dl>
-      <div>
-        <h2 className="font-medium">{t.monthsTitle}</h2>
+      <section>
+        <h3 className="font-medium">{t.monthsTitle}</h3>
         {d.months.length === 0 ? (
           <p className="mt-2 text-muted-foreground">{t.noRecords}</p>
         ) : (
-          <table className="mt-2">
-            <thead className="text-muted-foreground">
-              <tr className="*:py-1 *:pr-6 *:font-normal">
+          <table className="mt-2 w-full text-left">
+            <thead className="border-b text-muted-foreground">
+              <tr className="*:py-2 *:font-normal">
                 <th scope="col">{t.month}</th>
-                <th scope="col">{t.transactions}</th>
-                <th scope="col">{t.monthlyItems}</th>
+                <th scope="col" className="text-right">
+                  {t.transactions}
+                </th>
+                <th scope="col" className="text-right">
+                  {t.monthlyItems}
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y">
               {d.months.map((m) => (
-                <tr key={m.month} className="tabular *:py-1 *:pr-6">
+                <tr key={m.month} className="tabular *:py-2">
                   <td>{monthLabel(m.month)}</td>
-                  <td>{m.transactions}</td>
-                  <td>{m.monthlyItems}</td>
+                  <td className="text-right">{m.transactions}</td>
+                  <td className="text-right">{m.monthlyItems}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-      </div>
+      </section>
     </div>
   );
 }

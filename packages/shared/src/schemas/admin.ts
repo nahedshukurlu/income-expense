@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { emailSchema } from './auth';
 import { emptyToUndefined, isoDateTimeSchema } from './common';
 
-export const ADMIN_USERS_PAGE_SIZE = 50;
+export const ADMIN_USERS_PAGE_SIZE = 10;
 
 export const adminLoginBodySchema = z.object({
   email: emailSchema,

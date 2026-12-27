@@ -88,6 +88,8 @@ export const ru: Messages = {
     search: 'Поиск по имени или эл. почте',
     empty: 'Пользователи не найдены',
     pages: 'Страницы',
+    page: (page: number) => `Страница ${page}`,
+    range: (from: number, to: number, total: number) => `${from}–${to} из ${total}`,
     previous: 'Назад',
     next: 'Вперёд',
     user: 'Пользователь',

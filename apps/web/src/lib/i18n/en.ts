@@ -80,6 +80,8 @@ export const en: Messages = {
     search: 'Search by name or email',
     empty: 'No users found',
     pages: 'Pages',
+    page: (page: number) => `Page ${page}`,
+    range: (from: number, to: number, total: number) => `${from}–${to} of ${total}`,
     previous: 'Previous',
     next: 'Next',
     user: 'User',
