@@ -22,8 +22,6 @@ export const Errors = {
     new AppError(400, 'INVALID_PASSWORD', 'Şifrə yanlışdır. Yenidən yoxlayın.'),
   invalidCredentials: () =>
     new AppError(401, 'INVALID_CREDENTIALS', 'E-poçt və ya şifrə yanlışdır.'),
-  invalidAdminCredentials: () =>
-    new AppError(401, 'INVALID_CREDENTIALS', 'Şifrə və ya açar söz yanlışdır.'),
   emailTaken: () => new AppError(409, 'EMAIL_TAKEN', 'Bu e-poçt ilə artıq hesab yaradılıb.'),
   sessionExpired: () =>
     new AppError(
@@ -44,6 +42,7 @@ export const Errors = {
       'Təhlükəsizlik məqsədilə bütün sessiyalar bağlandı. Zəhmət olmasa, yenidən daxil olun.',
     ),
   transactionNotFound: () => new AppError(404, 'NOT_FOUND', 'Əməliyyat tapılmadı.'),
+  userNotFound: () => new AppError(404, 'NOT_FOUND', 'İstifadəçi tapılmadı.'),
   categoryNotFound: () => new AppError(404, 'NOT_FOUND', 'Kateqoriya tapılmadı.'),
   routeNotFound: () => new AppError(404, 'NOT_FOUND', 'Səhifə tapılmadı.'),
   categoryNameTaken: () =>

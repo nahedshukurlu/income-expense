@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AdminUserList } from '@expense/shared';
+import type { AdminUserDetail, AdminUserList } from '@expense/shared';
 import { hashPassword } from '../../src/lib/password.ts';
 import {
   Agent,
   MINUTE,
   START_TIME,
   TestClock,
+  categoriesByName,
+  createMonthlyItem,
   createTestApp,
   firstCategoryId,
   insertTransaction,
@@ -13,15 +15,15 @@ import {
   resetDb,
 } from '../helpers.ts';
 
-const CREDENTIALS = { password: 'admin-password', keyword: 'admin-keyword' };
+const CREDENTIALS = { email: 'admin@example.com', password: 'admin-password' };
 const clock = new TestClock();
 let app: ReturnType<typeof createTestApp>['app'];
-let adminEnv: { ADMIN_PASSWORD_HASH: string; ADMIN_KEYWORD_HASH: string };
+let adminEnv: { ADMIN_EMAIL: string; ADMIN_PASSWORD_HASH: string };
 
 beforeAll(async () => {
   adminEnv = {
+    ADMIN_EMAIL: CREDENTIALS.email,
     ADMIN_PASSWORD_HASH: await hashPassword(CREDENTIALS.password),
-    ADMIN_KEYWORD_HASH: await hashPassword(CREDENTIALS.keyword),
   };
   app = createTestApp({ clock, env: adminEnv }).app;
 });
@@ -40,11 +42,11 @@ async function adminAgent() {
 }
 
 describe('admin login', () => {
-  it('needs both the password and the keyword', async () => {
+  it('needs the right email and password', async () => {
     const agent = new Agent(app);
     for (const body of [
       { ...CREDENTIALS, password: 'wrong' },
-      { ...CREDENTIALS, keyword: 'wrong' },
+      { ...CREDENTIALS, email: 'other@example.com' },
     ]) {
       const res = await agent.post('/api/v1/admin/login', body);
       expect(res.statusCode).toBe(401);
@@ -72,7 +74,8 @@ describe('admin login', () => {
     const statuses = [];
     for (let i = 0; i < 3; i++)
       statuses.push(
-        (await agent.post('/api/v1/admin/login', { password: 'x', keyword: 'x' })).statusCode,
+        (await agent.post('/api/v1/admin/login', { email: 'x@example.com', password: 'x' }))
+          .statusCode,
       );
     expect(statuses).toEqual([401, 401, 429]);
     await limited.close();
@@ -142,5 +145,57 @@ describe('GET /admin/users', () => {
     expect((await search('search=aYs')).items.map((u) => u.id)).toEqual([aysel.userId]);
     expect((await search(`search=${encodeURIComponent(aysel.email)}`)).total).toBe(1);
     expect(await search('page=2')).toEqual({ items: [], total: 2 });
+  });
+});
+
+describe('GET /admin/users/:id', () => {
+  it('needs an admin session', async () => {
+    const { agent, userId } = await registerUser(app);
+    expect((await agent.get(`/api/v1/admin/users/${userId}`)).statusCode).toBe(401);
+  });
+
+  it('shows activity without financial data', async () => {
+    const { agent, userId, email, password } = await registerUser(app);
+    const other = await registerUser(app);
+    await insertTransaction(
+      other.userId,
+      await firstCategoryId(other.agent),
+      100,
+      START_TIME,
+      'başqası',
+    );
+    const cats = await categoriesByName(agent);
+    await insertTransaction(userId, cats['EXPENSE:Ərzaq']!.id, 98765, START_TIME, 'gizli');
+    await createMonthlyItem(agent, {
+      type: 'INCOME',
+      categoryId: cats['INCOME:Maaş']!.id,
+      title: 'məxfi',
+      amountMinor: 340000,
+      startMonth: '2026-10',
+    });
+    // Two more logins, one of them signed out again.
+    const second = new Agent(app);
+    await second.post('/api/v1/auth/login', { email, password });
+    const third = new Agent(app);
+    await third.post('/api/v1/auth/login', { email, password });
+    await third.post('/api/v1/auth/logout');
+
+    const res = await (await adminAgent()).get(`/api/v1/admin/users/${userId}`);
+    expect(res.json<AdminUserDetail>()).toEqual({
+      currency: 'AZN',
+      categoryCount: Object.keys(cats).length,
+      activeSessions: 2,
+      lastActivityAt: expect.any(String),
+      months: [{ month: expect.stringMatching(/^\d{4}-\d{2}$/), transactions: 1, monthlyItems: 1 }],
+    });
+    expect(res.body).not.toMatch(/98765|340000|gizli|məxfi|Ərzaq/);
+  });
+
+  it('handles a user without records, and an unknown id', async () => {
+    const { userId } = await registerUser(app);
+    const admin = await adminAgent();
+    const detail = (await admin.get(`/api/v1/admin/users/${userId}`)).json<AdminUserDetail>();
+    expect(detail).toMatchObject({ lastActivityAt: null, months: [], activeSessions: 1 });
+    expect((await admin.get('/api/v1/admin/users/nope')).statusCode).toBe(404);
   });
 });

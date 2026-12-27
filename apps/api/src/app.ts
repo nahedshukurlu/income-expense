@@ -148,10 +148,10 @@ export function buildApp({
   const monthlyItemService = new MonthlyItemService(db, now);
   const statsService = new StatsService(db, now);
   const adminService =
-    env.ADMIN_PASSWORD_HASH && env.ADMIN_KEYWORD_HASH
+    env.ADMIN_EMAIL && env.ADMIN_PASSWORD_HASH
       ? new AdminService(
           db,
-          { passwordHash: env.ADMIN_PASSWORD_HASH, keywordHash: env.ADMIN_KEYWORD_HASH },
+          { email: env.ADMIN_EMAIL, passwordHash: env.ADMIN_PASSWORD_HASH },
           env.JWT_ACCESS_SECRET,
           now,
         )

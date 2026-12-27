@@ -229,9 +229,11 @@ scripts/setup-local-db.sh creates the local role and databases
   carry no amounts, descriptions or category names, and autocapture is off because it
   would send the text of clicked elements.
 - **Admin page** (`/admin`, optional): lists registered users (name, email, registration and
-  last sign-in, number of records; never amounts or descriptions). Sign-in needs a password
-  and a keyword; the API only knows their argon2id hashes and has no admin routes without
-  them. The one-hour session is separate from user sessions. To make a hash, run in `apps/api`:
+  last sign-in, number of records) and, per user, activity: last change, active sessions,
+  records added per month. Never amounts, descriptions or category names. Sign-in is
+  `ADMIN_EMAIL` plus a password of which the API only knows the argon2id hash; without both
+  there are no admin routes. The one-hour session is separate from user sessions. To make a
+  hash, run in `apps/api`:
   `node -e "require('argon2').hash(process.argv[1]).then(console.log)" 'your-secret'`.
 
 ## Environment variables
@@ -247,8 +249,8 @@ scripts/setup-local-db.sh creates the local role and databases
 | `TRUST_PROXY`         | `true`                                                     | `true`, `false`, a hop count, or IPs/CIDRs (see Deployment) |
 | `PORT` / `HOST`       | `4000` / `0.0.0.0`                                         |                                                             |
 | `NODE_ENV`            | `development`                                              | `production` turns on `Secure` cookies                      |
+| `ADMIN_EMAIL`         | `admin@example.com`                                        | optional; admin page email                                  |
 | `ADMIN_PASSWORD_HASH` | `'$argon2id$…'`                                            | optional; admin page password (hash)                        |
-| `ADMIN_KEYWORD_HASH`  | `'$argon2id$…'`                                            | optional; admin page keyword (hash)                         |
 
 **Web** (`apps/web/.env.local`)
 

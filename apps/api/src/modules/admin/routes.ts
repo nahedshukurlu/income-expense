@@ -1,9 +1,11 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import {
   adminLoginBodySchema,
+  adminUserDetailSchema,
   adminUserListSchema,
   adminUsersQuerySchema,
+  idParamsSchema,
   okResponseSchema,
 } from '@expense/shared';
 import {
@@ -31,6 +33,10 @@ export async function adminRoutes(app: FastifyInstance, opts: AdminRouteOptions)
     path: ADMIN_COOKIE_PATH,
   } as const;
 
+  // Runs before validation, so nothing about the endpoints leaks without a session.
+  const requireAdmin = async (request: FastifyRequest) =>
+    service.assertSession(request.cookies[ADMIN_COOKIE]);
+
   r.post(
     '/admin/login',
     {
@@ -56,10 +62,18 @@ export async function adminRoutes(app: FastifyInstance, opts: AdminRouteOptions)
   r.get(
     '/admin/users',
     {
-      // Before validation, so nothing about the endpoint leaks without a session.
-      onRequest: async (request) => service.assertSession(request.cookies[ADMIN_COOKIE]),
+      onRequest: requireAdmin,
       schema: { querystring: adminUsersQuerySchema, response: { 200: adminUserListSchema } },
     },
     async (request) => service.listUsers(request.query),
+  );
+
+  r.get(
+    '/admin/users/:id',
+    {
+      onRequest: requireAdmin,
+      schema: { params: idParamsSchema, response: { 200: adminUserDetailSchema } },
+    },
+    async (request) => service.userDetail(request.params.id),
   );
 }

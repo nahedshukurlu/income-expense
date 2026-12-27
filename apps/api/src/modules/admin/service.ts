@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import {
   ADMIN_USERS_PAGE_SIZE,
   type AdminLoginBody,
+  type AdminUserDetail,
   type AdminUserList,
   type AdminUsersQuery,
 } from '@expense/shared';
@@ -12,8 +13,8 @@ import { signAccessToken, verifyAccessToken } from '../../lib/jwt.ts';
 import { verifyPassword } from '../../lib/password.ts';
 
 export interface AdminCredentials {
+  email: string;
   passwordHash: string;
-  keywordHash: string;
 }
 
 const ADMIN_SUBJECT = 'admin';
@@ -32,17 +33,15 @@ export class AdminService {
     private readonly now: () => Date,
   ) {
     this.secret = createHmac('sha256', accessSecret)
-      .update(`admin:${credentials.passwordHash}:${credentials.keywordHash}`)
+      .update(`admin:${credentials.email}:${credentials.passwordHash}`)
       .digest('base64url');
   }
 
   /** Returns a session token. Doesn't tell which of the two values was wrong. */
   async login(body: AdminLoginBody): Promise<string> {
-    const [passwordOk, keywordOk] = await Promise.all([
-      verifyPassword(this.credentials.passwordHash, body.password),
-      verifyPassword(this.credentials.keywordHash, body.keyword),
-    ]);
-    if (!passwordOk || !keywordOk) throw Errors.invalidAdminCredentials();
+    // The password is checked for any email, so the response time doesn't reveal the right one.
+    const passwordOk = await verifyPassword(this.credentials.passwordHash, body.password);
+    if (!passwordOk || body.email !== this.credentials.email) throw Errors.invalidCredentials();
     return signAccessToken(ADMIN_SUBJECT, this.secret, this.now(), ADMIN_SESSION_TTL_SECONDS);
   }
 
@@ -93,6 +92,45 @@ export class AdminService {
         transactionCount: _count.transactions,
         monthlyItemCount: _count.monthlyItems,
       })),
+    };
+  }
+
+  async userDetail(id: string): Promise<AdminUserDetail> {
+    const user = await this.db.user.findUnique({
+      where: { id },
+      select: { currency: true, timezone: true, _count: { select: { categories: true } } },
+    });
+    if (!user) throw Errors.userNotFound();
+    const [sessions, transactions, monthlyItems, months] = await Promise.all([
+      this.db.refreshToken.findMany({
+        where: { userId: id, revokedAt: null, replacedAt: null, expiresAt: { gt: this.now() } },
+        distinct: ['familyId'],
+        select: { familyId: true },
+      }),
+      this.db.transaction.aggregate({ where: { userId: id }, _max: { updatedAt: true } }),
+      this.db.monthlyItem.aggregate({ where: { userId: id }, _max: { updatedAt: true } }),
+      this.db.$queryRaw<{ month: string; transactions: number; monthlyItems: number }[]>`
+        SELECT to_char("createdAt" AT TIME ZONE ${user.timezone}, 'YYYY-MM') AS "month",
+               (COUNT(*) FILTER (WHERE "isTransaction"))::int AS "transactions",
+               (COUNT(*) FILTER (WHERE NOT "isTransaction"))::int AS "monthlyItems"
+        FROM (
+          SELECT "createdAt", true AS "isTransaction" FROM "Transaction" WHERE "userId" = ${id}
+          UNION ALL
+          SELECT "createdAt", false FROM "MonthlyItem" WHERE "userId" = ${id}
+        ) records
+        GROUP BY 1
+        ORDER BY 1 DESC
+        LIMIT 12`,
+    ]);
+    const activity = [transactions._max.updatedAt, monthlyItems._max.updatedAt]
+      .filter((d) => d !== null)
+      .sort((a, b) => b.getTime() - a.getTime());
+    return {
+      currency: user.currency,
+      categoryCount: user._count.categories,
+      activeSessions: sessions.length,
+      lastActivityAt: activity[0]?.toISOString() ?? null,
+      months,
     };
   }
 }

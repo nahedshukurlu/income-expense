@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailSchema } from '@expense/shared';
 
 const trustProxySchema = z
   .string()
@@ -14,7 +15,7 @@ const trustProxySchema = z
     return v.split(',').map((s) => s.trim());
   });
 
-/** Optional; without both hashes the admin API doesn't exist. */
+/** Optional; without ADMIN_EMAIL and this hash the admin API doesn't exist. */
 const argon2HashSchema = z
   .string()
   .transform((v) => v || undefined)
@@ -32,8 +33,8 @@ const envSchema = z.object({
     .transform((v) => v.split(',').map((s) => s.trim())),
   TRUST_PROXY: trustProxySchema,
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+  ADMIN_EMAIL: z.preprocess((v) => v || undefined, emailSchema.optional()),
   ADMIN_PASSWORD_HASH: argon2HashSchema,
-  ADMIN_KEYWORD_HASH: argon2HashSchema,
 });
 
 export type Env = z.infer<typeof envSchema>;

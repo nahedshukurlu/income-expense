@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { emailSchema } from './auth';
 import { emptyToUndefined, isoDateTimeSchema } from './common';
 
 export const ADMIN_USERS_PAGE_SIZE = 50;
 
 export const adminLoginBodySchema = z.object({
+  email: emailSchema,
   password: z.string().min(1).max(128),
-  keyword: z.string().min(1).max(128),
 });
 export type AdminLoginBody = z.infer<typeof adminLoginBodySchema>;
 
@@ -28,6 +29,25 @@ export const adminUserSchema = z.object({
   monthlyItemCount: z.number().int(),
 });
 export type AdminUser = z.infer<typeof adminUserSchema>;
+
+/** Activity of one user (still no amounts, descriptions or category names). */
+export const adminUserDetailSchema = z.object({
+  currency: z.string(),
+  categoryCount: z.number().int(),
+  /** Logins that are still valid (one per device/browser). */
+  activeSessions: z.number().int(),
+  /** Last time a record was added or changed. */
+  lastActivityAt: isoDateTimeSchema.nullable(),
+  /** Records added per month (user's timezone), newest first; months without any are left out. */
+  months: z.array(
+    z.object({
+      month: z.string(),
+      transactions: z.number().int(),
+      monthlyItems: z.number().int(),
+    }),
+  ),
+});
+export type AdminUserDetail = z.infer<typeof adminUserDetailSchema>;
 
 export const adminUserListSchema = z.object({
   items: z.array(adminUserSchema),

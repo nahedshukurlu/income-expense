@@ -37,8 +37,8 @@ export function createTestApp(
     JWT_ACCESS_SECRET: 'test-secret-test-secret-test-secret-123456',
     TRUST_PROXY: 'true',
     WEB_ORIGIN: 'http://localhost:3000',
+    ADMIN_EMAIL: undefined,
     ADMIN_PASSWORD_HASH: undefined,
-    ADMIN_KEYWORD_HASH: undefined,
     ...options.env,
   });
   const app = buildApp({

@@ -47,6 +47,7 @@ export const qk = {
   /** Items that apply to one month, with that month's amounts (home screen). */
   monthlyMonth: (month: string) => ['monthly-items', 'month', month] as const,
   adminAll: ['admin'] as const,
+  adminUser: (id: string) => ['admin', 'user', id] as const,
   adminUsers: (f: { search: string; page: number }) => ['admin', 'users', f] as const,
 };
 

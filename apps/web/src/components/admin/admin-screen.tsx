@@ -2,13 +2,14 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { Loader2, LogOut } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ChevronDown, Loader2, LogOut } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ADMIN_USERS_PAGE_SIZE,
   type AdminLoginBody,
   type AdminUser,
+  type AdminUserDetail,
   type AdminUserList,
 } from '@expense/shared';
 import { EmptyState, ErrorState, PageHeader } from '@/components/common/states';
@@ -18,8 +19,10 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { ApiError, api, errorMessage, isUnauthorized } from '@/lib/api';
+import { monthLabel } from '@/lib/dates';
 import { useT } from '@/lib/i18n';
 import { qk } from '@/lib/queries';
+import { cn } from '@/lib/utils';
 
 const SEARCH_DELAY_MS = 300;
 
@@ -58,7 +61,7 @@ function AdminLogin() {
   const t = useT().admin;
   const qc = useQueryClient();
   const [password, setPassword] = useState('');
-  const [keyword, setKeyword] = useState('');
+  const [email, setEmail] = useState('');
 
   const login = useMutation({
     mutationFn: (body: AdminLoginBody) => api('/admin/login', { method: 'POST', body }),
@@ -73,9 +76,22 @@ function AdminLogin() {
         className="mt-6 space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          login.mutate({ password, keyword });
+          login.mutate({ email, password });
         }}
       >
+        <div className="space-y-2">
+          <Label htmlFor="admin-email">{t.email}</Label>
+          <Input
+            id="admin-email"
+            type="email"
+            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            className="h-11"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
         <div className="space-y-2">
           <Label htmlFor="admin-password">{t.password}</Label>
           <Input
@@ -85,17 +101,6 @@ function AdminLogin() {
             className="h-11"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="admin-keyword">{t.keyword}</Label>
-          <Input
-            id="admin-keyword"
-            type="password"
-            autoComplete="off"
-            className="h-11"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
           />
         </div>
         {login.isError && (
@@ -109,7 +114,7 @@ function AdminLogin() {
         <Button
           type="submit"
           className="h-11 w-full text-base"
-          disabled={!password || !keyword || login.isPending}
+          disabled={!email || !password || login.isPending}
         >
           {login.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
           {t.login}
@@ -208,6 +213,7 @@ function UserList({
 
 function UserTable({ users }: { users: AdminUser[] }) {
   const t = useT().admin;
+  const [openId, setOpenId] = useState<string | null>(null);
   return (
     <div className="overflow-x-auto rounded-2xl border bg-card">
       <table className="w-full text-left text-sm whitespace-nowrap">
@@ -226,21 +232,104 @@ function UserTable({ users }: { users: AdminUser[] }) {
           </tr>
         </thead>
         <tbody className="divide-y">
-          {users.map((u) => (
-            <tr key={u.id} className="*:px-4 *:py-3">
-              <td>
-                <p className="font-medium">{u.name}</p>
-                <p className="text-muted-foreground">{u.email}</p>
-              </td>
-              <td className="tabular">{dateTime(u.createdAt)}</td>
-              <td className="tabular">{u.lastLoginAt ? dateTime(u.lastLoginAt) : '—'}</td>
-              <td className="tabular text-right">{u.transactionCount}</td>
-              <td className="tabular text-right">{u.monthlyItemCount}</td>
-              <td>{u.timezone}</td>
-            </tr>
-          ))}
+          {users.map((u) => {
+            const open = openId === u.id;
+            return (
+              <Fragment key={u.id}>
+                <tr className="*:px-4 *:py-3">
+                  <td>
+                    <button
+                      type="button"
+                      className="flex min-h-11 items-center gap-2 text-left"
+                      aria-expanded={open}
+                      aria-label={`${t.details}: ${u.name}`}
+                      onClick={() => setOpenId(open ? null : u.id)}
+                    >
+                      <ChevronDown
+                        className={cn('size-4 shrink-0 transition-transform', open && 'rotate-180')}
+                        aria-hidden
+                      />
+                      <span>
+                        <span className="block font-medium">{u.name}</span>
+                        <span className="block text-muted-foreground">{u.email}</span>
+                      </span>
+                    </button>
+                  </td>
+                  <td className="tabular">{dateTime(u.createdAt)}</td>
+                  <td className="tabular">{u.lastLoginAt ? dateTime(u.lastLoginAt) : '—'}</td>
+                  <td className="tabular text-right">{u.transactionCount}</td>
+                  <td className="tabular text-right">{u.monthlyItemCount}</td>
+                  <td>{u.timezone}</td>
+                </tr>
+                {open && (
+                  <tr>
+                    <td colSpan={6} className="bg-muted/40 p-4">
+                      <UserDetail id={u.id} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function UserDetail({ id }: { id: string }) {
+  const t = useT().admin;
+  const detail = useQuery({
+    queryKey: qk.adminUser(id),
+    queryFn: () => api<AdminUserDetail>(`/admin/users/${id}`),
+  });
+  if (detail.isError)
+    return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
+  if (!detail.data) return <Skeleton className="h-24 w-full" />;
+
+  const d = detail.data;
+  const facts = [
+    [t.lastActivity, d.lastActivityAt ? dateTime(d.lastActivityAt) : '—'],
+    [t.sessions, d.activeSessions],
+    [t.categories, d.categoryCount],
+    [t.currency, d.currency],
+    [t.userId, id],
+  ] as const;
+  return (
+    <div className="flex flex-col gap-6 sm:flex-row sm:gap-12">
+      <dl className="grid grid-cols-[auto_auto] content-start justify-start gap-x-6 gap-y-2">
+        {facts.map(([label, value]) => (
+          <Fragment key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="tabular font-medium">{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      <div>
+        <h2 className="font-medium">{t.monthsTitle}</h2>
+        {d.months.length === 0 ? (
+          <p className="mt-2 text-muted-foreground">{t.noRecords}</p>
+        ) : (
+          <table className="mt-2">
+            <thead className="text-muted-foreground">
+              <tr className="*:py-1 *:pr-6 *:font-normal">
+                <th scope="col">{t.month}</th>
+                <th scope="col">{t.transactions}</th>
+                <th scope="col">{t.monthlyItems}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.months.map((m) => (
+                <tr key={m.month} className="tabular *:py-1 *:pr-6">
+                  <td>{monthLabel(m.month)}</td>
+                  <td>{m.transactions}</td>
+                  <td>{m.monthlyItems}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   );
 }
