@@ -13,6 +13,8 @@ import type { Db } from './db.ts';
 import type { Env } from './env.ts';
 import { AppError, Errors } from './lib/errors.ts';
 import authPlugin from './plugins/auth.ts';
+import { adminRoutes } from './modules/admin/routes.ts';
+import { AdminService } from './modules/admin/service.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { AuthService } from './modules/auth/service.ts';
 import { categoryRoutes } from './modules/categories/routes.ts';
@@ -145,6 +147,15 @@ export function buildApp({
   const transactionService = new TransactionService(db, now);
   const monthlyItemService = new MonthlyItemService(db, now);
   const statsService = new StatsService(db, now);
+  const adminService =
+    env.ADMIN_PASSWORD_HASH && env.ADMIN_KEYWORD_HASH
+      ? new AdminService(
+          db,
+          { passwordHash: env.ADMIN_PASSWORD_HASH, keywordHash: env.ADMIN_KEYWORD_HASH },
+          env.JWT_ACCESS_SECRET,
+          now,
+        )
+      : null;
 
   void app.register(
     async (api) => {
@@ -162,6 +173,13 @@ export function buildApp({
       await api.register(transactionRoutes, { service: transactionService, now });
       await api.register(monthlyItemRoutes, { service: monthlyItemService, now });
       await api.register(statsRoutes, { service: statsService });
+      if (adminService) {
+        await api.register(adminRoutes, {
+          service: adminService,
+          secureCookies: isProd,
+          loginRateLimit: Math.ceil(authRateLimit / 2),
+        });
+      }
     },
     { prefix: '/api/v1' },
   );

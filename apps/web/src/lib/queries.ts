@@ -46,6 +46,8 @@ export const qk = {
   monthlyItems: ['monthly-items', 'all'] as const,
   /** Items that apply to one month, with that month's amounts (home screen). */
   monthlyMonth: (month: string) => ['monthly-items', 'month', month] as const,
+  adminAll: ['admin'] as const,
+  adminUsers: (f: { search: string; page: number }) => ['admin', 'users', f] as const,
 };
 
 /** The signed-in user; `null` right after the session ended in this tab (see useEndSession). */

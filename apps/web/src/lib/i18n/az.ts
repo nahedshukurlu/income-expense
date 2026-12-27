@@ -73,6 +73,28 @@ export const az = {
     INTERNAL_ERROR: 'Nəsə alınmadı. Bir az sonra yenidən cəhd edin.',
   } as Record<string, string>,
 
+  admin: {
+    title: 'İstifadəçilər',
+    loginTitle: 'Admin girişi',
+    password: 'Şifrə',
+    keyword: 'Açar söz',
+    login: 'Daxil ol',
+    logout: 'Çıxış',
+    wrongCredentials: 'Şifrə və ya açar söz yanlışdır.',
+    total: (count: number) => `Cəmi: ${count}`,
+    search: 'Ad və ya e-poçt üzrə axtar',
+    empty: 'İstifadəçi tapılmadı',
+    pages: 'Səhifələr',
+    previous: 'Əvvəlki',
+    next: 'Növbəti',
+    user: 'İstifadəçi',
+    registered: 'Qeydiyyat',
+    lastLogin: 'Son giriş',
+    transactions: 'Xərclər',
+    monthlyItems: 'Aylıq elementlər',
+    timezone: 'Saat qurşağı',
+  },
+
   offline: {
     banner: 'Oflayn rejimdəsiniz. Dəyişikliklər bağlantı bərpa olunanda göndəriləcək.',
     pageTitle: 'İnternet bağlantısı yoxdur',

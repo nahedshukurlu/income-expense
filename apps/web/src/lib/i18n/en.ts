@@ -70,6 +70,28 @@ export const en: Messages = {
     INTERNAL_ERROR: 'Something went wrong. Please try again in a moment.',
   },
 
+  admin: {
+    title: 'Users',
+    loginTitle: 'Admin sign-in',
+    password: 'Password',
+    keyword: 'Keyword',
+    login: 'Sign in',
+    logout: 'Sign out',
+    wrongCredentials: 'Incorrect password or keyword.',
+    total: (count: number) => `Total: ${count}`,
+    search: 'Search by name or email',
+    empty: 'No users found',
+    pages: 'Pages',
+    previous: 'Previous',
+    next: 'Next',
+    user: 'User',
+    registered: 'Registered',
+    lastLogin: 'Last sign-in',
+    transactions: 'Expenses',
+    monthlyItems: 'Monthly items',
+    timezone: 'Time zone',
+  },
+
   offline: {
     banner: 'You are offline. Changes will be sent when the connection is back.',
     pageTitle: 'No internet connection',

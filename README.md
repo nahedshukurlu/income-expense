@@ -228,20 +228,27 @@ scripts/setup-local-db.sh creates the local role and databases
   Users are identified by id only; the custom events (`apps/web/src/lib/analytics.ts`)
   carry no amounts, descriptions or category names, and autocapture is off because it
   would send the text of clicked elements.
+- **Admin page** (`/admin`, optional): lists registered users (name, email, registration and
+  last sign-in, number of records; never amounts or descriptions). Sign-in needs a password
+  and a keyword; the API only knows their argon2id hashes and has no admin routes without
+  them. The one-hour session is separate from user sessions. To make a hash, run in `apps/api`:
+  `node -e "require('argon2').hash(process.argv[1]).then(console.log)" 'your-secret'`.
 
 ## Environment variables
 
 **API** (`apps/api/.env`)
 
-| Variable            | Example / default                                          | Notes                                                       |
-| ------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
-| `DATABASE_URL`      | `postgresql://expense:expense@localhost:5432/expense`      | required                                                    |
-| `TEST_DATABASE_URL` | `postgresql://expense:expense@localhost:5432/expense_test` | tests only; name must end in `_test`                        |
-| `JWT_ACCESS_SECRET` | 48 random bytes, base64                                    | required, ≥ 32 chars                                        |
-| `WEB_ORIGIN`        | `http://localhost:3000`                                    | CORS allow-list (comma-separated)                           |
-| `TRUST_PROXY`       | `true`                                                     | `true`, `false`, a hop count, or IPs/CIDRs (see Deployment) |
-| `PORT` / `HOST`     | `4000` / `0.0.0.0`                                         |                                                             |
-| `NODE_ENV`          | `development`                                              | `production` turns on `Secure` cookies                      |
+| Variable              | Example / default                                          | Notes                                                       |
+| --------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
+| `DATABASE_URL`        | `postgresql://expense:expense@localhost:5432/expense`      | required                                                    |
+| `TEST_DATABASE_URL`   | `postgresql://expense:expense@localhost:5432/expense_test` | tests only; name must end in `_test`                        |
+| `JWT_ACCESS_SECRET`   | 48 random bytes, base64                                    | required, ≥ 32 chars                                        |
+| `WEB_ORIGIN`          | `http://localhost:3000`                                    | CORS allow-list (comma-separated)                           |
+| `TRUST_PROXY`         | `true`                                                     | `true`, `false`, a hop count, or IPs/CIDRs (see Deployment) |
+| `PORT` / `HOST`       | `4000` / `0.0.0.0`                                         |                                                             |
+| `NODE_ENV`            | `development`                                              | `production` turns on `Secure` cookies                      |
+| `ADMIN_PASSWORD_HASH` | `'$argon2id$…'`                                            | optional; admin page password (hash)                        |
+| `ADMIN_KEYWORD_HASH`  | `'$argon2id$…'`                                            | optional; admin page keyword (hash)                         |
 
 **Web** (`apps/web/.env.local`)
 

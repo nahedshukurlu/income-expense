@@ -27,7 +27,7 @@ export class ApiError extends Error {
 
 type RefreshResult = 'ok' | 'failed' | 'network';
 
-/** Paths that must never trigger a refresh-and-retry. */
+/** Paths that must never trigger a refresh-and-retry (nor does /admin/*, a separate session). */
 const NO_REFRESH = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
 
 let refreshInFlight: Promise<RefreshResult> | null = null;
@@ -103,7 +103,7 @@ async function toApiError(res: Response): Promise<ApiError> {
 export async function apiFetch(path: string, opts: RequestOptions = {}): Promise<Response> {
   const t = getT();
   let res = await send(path, opts);
-  if (res.status === 401 && !NO_REFRESH.includes(path)) {
+  if (res.status === 401 && !NO_REFRESH.includes(path) && !path.startsWith('/admin/')) {
     const refreshed = await refreshSession();
     if (refreshed === 'ok') {
       res = await send(path, opts);

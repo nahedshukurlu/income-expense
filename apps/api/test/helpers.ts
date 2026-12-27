@@ -26,7 +26,9 @@ export function testDb(): Db {
   return sharedDb;
 }
 
-export function createTestApp(options: { authRateLimit?: number; clock?: TestClock } = {}) {
+export function createTestApp(
+  options: { authRateLimit?: number; clock?: TestClock; env?: NodeJS.ProcessEnv } = {},
+) {
   const clock = options.clock ?? new TestClock();
   const env = loadEnv({
     ...process.env,
@@ -35,6 +37,9 @@ export function createTestApp(options: { authRateLimit?: number; clock?: TestClo
     JWT_ACCESS_SECRET: 'test-secret-test-secret-test-secret-123456',
     TRUST_PROXY: 'true',
     WEB_ORIGIN: 'http://localhost:3000',
+    ADMIN_PASSWORD_HASH: undefined,
+    ADMIN_KEYWORD_HASH: undefined,
+    ...options.env,
   });
   const app = buildApp({
     env,

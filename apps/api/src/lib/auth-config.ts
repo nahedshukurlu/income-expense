@@ -12,3 +12,8 @@ export const REFRESH_COOKIE = 'refresh_token';
 /** The refresh cookie is only sent to auth endpoints. */
 export const ACCESS_COOKIE_PATH = '/api/v1';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
+
+/** Admin sessions are short and not renewed. */
+export const ADMIN_SESSION_TTL_SECONDS = 60 * 60;
+export const ADMIN_COOKIE = 'admin_token';
+export const ADMIN_COOKIE_PATH = '/api/v1/admin';

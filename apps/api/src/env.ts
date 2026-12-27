@@ -14,6 +14,13 @@ const trustProxySchema = z
     return v.split(',').map((s) => s.trim());
   });
 
+/** Optional; without both hashes the admin API doesn't exist. */
+const argon2HashSchema = z
+  .string()
+  .transform((v) => v || undefined)
+  .refine((v) => !v || v.startsWith('$argon2id$'), 'must be an argon2id hash (see README)')
+  .optional();
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.url(),
@@ -25,6 +32,8 @@ const envSchema = z.object({
     .transform((v) => v.split(',').map((s) => s.trim())),
   TRUST_PROXY: trustProxySchema,
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+  ADMIN_PASSWORD_HASH: argon2HashSchema,
+  ADMIN_KEYWORD_HASH: argon2HashSchema,
 });
 
 export type Env = z.infer<typeof envSchema>;

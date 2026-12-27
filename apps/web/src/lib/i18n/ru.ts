@@ -78,6 +78,28 @@ export const ru: Messages = {
     INTERNAL_ERROR: 'Что-то пошло не так. Повторите попытку чуть позже.',
   },
 
+  admin: {
+    title: 'Пользователи',
+    loginTitle: 'Вход для администратора',
+    password: 'Пароль',
+    keyword: 'Ключевое слово',
+    login: 'Войти',
+    logout: 'Выйти',
+    wrongCredentials: 'Неверный пароль или ключевое слово.',
+    total: (count: number) => `Всего: ${count}`,
+    search: 'Поиск по имени или эл. почте',
+    empty: 'Пользователи не найдены',
+    pages: 'Страницы',
+    previous: 'Назад',
+    next: 'Вперёд',
+    user: 'Пользователь',
+    registered: 'Регистрация',
+    lastLogin: 'Последний вход',
+    transactions: 'Расходы',
+    monthlyItems: 'Ежемесячные',
+    timezone: 'Часовой пояс',
+  },
+
   offline: {
     banner: 'Вы офлайн. Изменения будут отправлены, когда соединение восстановится.',
     pageTitle: 'Нет подключения к интернету',
