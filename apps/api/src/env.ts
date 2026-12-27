@@ -35,6 +35,9 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   ADMIN_EMAIL: z.preprocess((v) => v || undefined, emailSchema.optional()),
   ADMIN_PASSWORD_HASH: argon2HashSchema,
+  // Optional; without both, password reset emails can't be sent.
+  BREVO_API_KEY: z.string().optional(),
+  MAIL_FROM: z.preprocess((v) => v || undefined, emailSchema.optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;

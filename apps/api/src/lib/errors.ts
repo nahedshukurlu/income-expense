@@ -22,6 +22,18 @@ export const Errors = {
     new AppError(400, 'INVALID_PASSWORD', 'Şifrə yanlışdır. Yenidən yoxlayın.'),
   invalidCredentials: () =>
     new AppError(401, 'INVALID_CREDENTIALS', 'E-poçt və ya şifrə yanlışdır.'),
+  resetLinkInvalid: () =>
+    new AppError(
+      400,
+      'RESET_LINK_INVALID',
+      'Link etibarsızdır, istifadə olunub və ya vaxtı bitib. Yeni link istəyin.',
+    ),
+  emailUnavailable: () =>
+    new AppError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'Hazırda məktub göndərmək mümkün deyil. Bir az sonra yenidən cəhd edin.',
+    ),
   emailTaken: () => new AppError(409, 'EMAIL_TAKEN', 'Bu e-poçt ilə artıq hesab yaradılıb.'),
   sessionExpired: () =>
     new AppError(

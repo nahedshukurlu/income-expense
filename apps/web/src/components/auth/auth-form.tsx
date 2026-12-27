@@ -3,16 +3,16 @@
 import { usePageTitle } from '@/hooks/use-page-title';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type AuthResponse } from '@expense/shared';
+import { Field, FormError, PasswordInput } from '@/components/auth/fields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { identifyUser, trackEvent } from '@/lib/analytics';
 import { api, errorMessage } from '@/lib/api';
 import { getT, useT } from '@/lib/i18n';
@@ -53,7 +53,6 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   usePageTitle(isRegister ? t.auth.register : t.auth.login);
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
   // Already signed in? Go straight to the app.
@@ -130,42 +129,27 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           error={errors.password?.message}
           hint={isRegister ? t.auth.passwordHint : undefined}
         >
-          <div className="relative">
-            <Input
-              id="password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete={isRegister ? 'new-password' : 'current-password'}
-              className="h-11 pr-12"
-              aria-invalid={!!errors.password}
-              aria-describedby={
-                errors.password ? 'password-error' : isRegister ? 'password-hint' : undefined
-              }
-              {...form.register('password')}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((s) => !s)}
-              aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
-              aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground"
-            >
-              {showPassword ? (
-                <EyeOff className="size-4" aria-hidden />
-              ) : (
-                <Eye className="size-4" aria-hidden />
-              )}
-            </button>
-          </div>
+          <PasswordInput
+            id="password"
+            autoComplete={isRegister ? 'new-password' : 'current-password'}
+            aria-invalid={!!errors.password}
+            aria-describedby={
+              errors.password ? 'password-error' : isRegister ? 'password-hint' : undefined
+            }
+            {...form.register('password')}
+          />
         </Field>
 
-        {serverError && (
-          <p
-            role="alert"
-            className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        {!isRegister && (
+          <Link
+            href="/forgot-password"
+            className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
-            {serverError}
-          </p>
+            {t.auth.forgotLink}
+          </Link>
         )}
+
+        <FormError message={serverError} />
 
         <Button type="submit" className="h-11 w-full text-base" disabled={isSubmitting}>
           {isSubmitting && <Loader2 className="size-4 animate-spin" aria-hidden />}
@@ -188,38 +172,6 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           {isRegister ? t.auth.toLogin : t.auth.toRegister}
         </Link>
       </p>
-    </div>
-  );
-}
-
-function Field({
-  id,
-  label,
-  error,
-  hint,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {error ? (
-        <p id={`${id}-error`} className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : (
-        hint && (
-          <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-            {hint}
-          </p>
-        )
-      )}
     </div>
   );
 }

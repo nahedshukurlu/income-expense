@@ -12,10 +12,12 @@ import { z } from 'zod';
 import type { Db } from './db.ts';
 import type { Env } from './env.ts';
 import { AppError, Errors } from './lib/errors.ts';
+import { brevoMailer, type SendMail } from './lib/mailer.ts';
 import authPlugin from './plugins/auth.ts';
 import { adminRoutes } from './modules/admin/routes.ts';
 import { AdminService } from './modules/admin/service.ts';
 import { authRoutes } from './modules/auth/routes.ts';
+import { PasswordResetService } from './modules/auth/password-reset.ts';
 import { AuthService } from './modules/auth/service.ts';
 import { categoryRoutes } from './modules/categories/routes.ts';
 import { CategoryService } from './modules/categories/service.ts';
@@ -36,6 +38,8 @@ export interface AppDeps {
   now?: () => Date;
   /** Max login/register attempts per IP per minute. Default 10. */
   authRateLimit?: number;
+  /** Replaces the mailer configured in env (tests). */
+  sendMail?: SendMail;
 }
 
 /** True when Postgres can't be reached (server down, wrong host/port, Prisma P1001/P1002). */
@@ -64,6 +68,7 @@ export function buildApp({
   db,
   now = () => new Date(),
   authRateLimit = 10,
+  sendMail,
 }: AppDeps): FastifyInstance {
   const isProd = env.NODE_ENV === 'production';
   const app = Fastify({
@@ -142,7 +147,23 @@ export function buildApp({
   });
   void app.register(authPlugin, { secret: env.JWT_ACCESS_SECRET, now });
 
+  let mailer = sendMail ?? null;
+  if (!mailer && env.BREVO_API_KEY && env.MAIL_FROM) {
+    mailer = brevoMailer(env.BREVO_API_KEY, env.MAIL_FROM);
+  } else if (!mailer && env.NODE_ENV === 'development') {
+    // Local development without an email account: the link is in the API's output.
+    mailer = async (mail) => app.log.info(`Email to ${mail.to}:\n${mail.text}`);
+  }
+
   const authService = new AuthService(db, env.JWT_ACCESS_SECRET, now);
+  const passwordResetService = new PasswordResetService(
+    db,
+    env.JWT_ACCESS_SECRET,
+    now,
+    mailer,
+    env.WEB_ORIGIN[0]!,
+    app.log,
+  );
   const categoryService = new CategoryService(db);
   const transactionService = new TransactionService(db, now);
   const monthlyItemService = new MonthlyItemService(db, now);
@@ -165,6 +186,7 @@ export function buildApp({
       });
       await api.register(authRoutes, {
         service: authService,
+        passwordReset: passwordResetService,
         secureCookies: isProd,
         now,
         authRateLimit,

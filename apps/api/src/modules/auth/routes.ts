@@ -4,19 +4,23 @@ import { z } from 'zod';
 import {
   authResponseSchema,
   deleteMeBodySchema,
+  forgotPasswordBodySchema,
   loginBodySchema,
   okResponseSchema,
   registerBodySchema,
+  resetPasswordBodySchema,
   updateMeBodySchema,
   userSchema,
 } from '@expense/shared';
 import { REFRESH_COOKIE } from '../../lib/auth-config.ts';
 import { clearAuthCookies, setAuthCookies } from '../../lib/cookies.ts';
 import { AppError } from '../../lib/errors.ts';
+import type { PasswordResetService } from './password-reset.ts';
 import type { AuthService } from './service.ts';
 
 interface AuthRouteOptions {
   service: AuthService;
+  passwordReset: PasswordResetService;
   secureCookies: boolean;
   now: () => Date;
   /** Max requests per minute per client IP for login/register. */
@@ -24,7 +28,7 @@ interface AuthRouteOptions {
 }
 
 export async function authRoutes(app: FastifyInstance, opts: AuthRouteOptions) {
-  const { service, secureCookies, now, authRateLimit } = opts;
+  const { service, passwordReset, secureCookies, now, authRateLimit } = opts;
   const r = app.withTypeProvider<ZodTypeProvider>();
   const strictLimit = { rateLimit: { max: authRateLimit, timeWindow: '1 minute' } };
   // Refresh is called often (every 15 min per tab, plus retries) → looser limit.
@@ -53,6 +57,31 @@ export async function authRoutes(app: FastifyInstance, opts: AuthRouteOptions) {
       const { user, tokens } = await service.login(request.body);
       setAuthCookies(reply, tokens, secureCookies, now());
       return { user };
+    },
+  );
+
+  r.post(
+    '/auth/forgot-password',
+    {
+      config: strictLimit,
+      schema: { body: forgotPasswordBodySchema, response: { 200: okResponseSchema } },
+    },
+    async (request) => {
+      await passwordReset.request(request.body);
+      return { ok: true as const };
+    },
+  );
+
+  r.post(
+    '/auth/reset-password',
+    {
+      config: strictLimit,
+      schema: { body: resetPasswordBodySchema, response: { 200: okResponseSchema } },
+    },
+    async (request, reply) => {
+      await passwordReset.reset(request.body);
+      clearAuthCookies(reply, secureCookies);
+      return { ok: true as const };
     },
   );
 

@@ -2,32 +2,20 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ChevronLeft, ChevronRight, Loader2, LogOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  ADMIN_USERS_PAGE_SIZE,
-  type AdminLoginBody,
-  type AdminUser,
-  type AdminUserDetail,
-  type AdminUserList,
-} from '@expense/shared';
+import { ADMIN_USERS_PAGE_SIZE, type AdminUser, type AdminUserList } from '@expense/shared';
+import { useAdminFilter } from '@/components/admin/admin-filter';
+import { AdminLogin } from '@/components/admin/admin-login';
 import { EmptyState, ErrorState, PageHeader } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useBackToClose } from '@/hooks/use-back-to-close';
 import { usePageTitle } from '@/hooks/use-page-title';
-import { ApiError, api, errorMessage, isUnauthorized } from '@/lib/api';
-import { monthLabel } from '@/lib/dates';
+import { api, errorMessage, isUnauthorized } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { qk } from '@/lib/queries';
 
@@ -38,7 +26,7 @@ const dateTime = (iso: string) => format(new Date(iso), 'dd.MM.yyyy HH:mm');
 export function AdminScreen() {
   const t = useT().admin;
   usePageTitle(t.title);
-  const [filter, setFilter] = useState({ search: '', page: 1 });
+  const { filter, setFilter } = useAdminFilter();
 
   const users = useQuery({
     queryKey: qk.adminUsers(filter),
@@ -58,87 +46,23 @@ export function AdminScreen() {
     <UserList
       data={users.data}
       page={filter.page}
-      onPage={(page) => setFilter((f) => ({ ...f, page }))}
+      search={filter.search}
+      onPage={(page) => setFilter({ ...filter, page })}
       onSearch={(search) => setFilter({ search, page: 1 })}
     />
-  );
-}
-
-function AdminLogin() {
-  const t = useT().admin;
-  const qc = useQueryClient();
-  const [password, setPassword] = useState('');
-  const [email, setEmail] = useState('');
-
-  const login = useMutation({
-    mutationFn: (body: AdminLoginBody) => api('/admin/login', { method: 'POST', body }),
-    onSuccess: () => qc.resetQueries({ queryKey: qk.adminAll }),
-  });
-  const wrong = login.error instanceof ApiError && login.error.code === 'INVALID_CREDENTIALS';
-
-  return (
-    <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center">
-      <h1 className="text-2xl font-bold tracking-tight">{t.loginTitle}</h1>
-      <form
-        className="mt-6 space-y-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          login.mutate({ email, password });
-        }}
-      >
-        <div className="space-y-2">
-          <Label htmlFor="admin-email">{t.email}</Label>
-          <Input
-            id="admin-email"
-            type="email"
-            inputMode="email"
-            autoComplete="username"
-            autoCapitalize="none"
-            className="h-11"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="admin-password">{t.password}</Label>
-          <Input
-            id="admin-password"
-            type="password"
-            autoComplete="current-password"
-            className="h-11"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        {login.isError && (
-          <p
-            role="alert"
-            className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
-          >
-            {wrong ? t.wrongCredentials : errorMessage(login.error)}
-          </p>
-        )}
-        <Button
-          type="submit"
-          className="h-11 w-full text-base"
-          disabled={!email || !password || login.isPending}
-        >
-          {login.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          {t.login}
-        </Button>
-      </form>
-    </div>
   );
 }
 
 function UserList({
   data,
   page,
+  search,
   onPage,
   onSearch,
 }: {
   data: AdminUserList;
   page: number;
+  search: string;
   onPage: (page: number) => void;
   onSearch: (search: string) => void;
 }) {
@@ -182,7 +106,7 @@ function UserList({
         aria-label={t.search}
         placeholder={t.search}
         className="mb-4 h-11"
-        value={text ?? ''}
+        value={text ?? search}
         onChange={(e) => setText(e.target.value)}
       />
       {data.items.length === 0 ? (
@@ -266,15 +190,7 @@ function Pagination({
 
 function UserTable({ users }: { users: AdminUser[] }) {
   const t = useT().admin;
-  // The user stays set while the dialog closes, so its content doesn't vanish mid-animation.
-  const [selected, setSelected] = useState<AdminUser | null>(null);
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-  useBackToClose(open, close);
-  const show = (user: AdminUser) => {
-    setSelected(user);
-    setOpen(true);
-  };
+  const router = useRouter();
   return (
     <>
       <div className="overflow-x-auto rounded-2xl border bg-card">
@@ -295,22 +211,21 @@ function UserTable({ users }: { users: AdminUser[] }) {
           </thead>
           <tbody className="divide-y">
             {users.map((u) => (
-              // The whole row is clickable; the button inside is for keyboards and screen readers.
+              // The whole row opens the user; the link inside is for keyboards and new tabs.
               <tr
                 key={u.id}
                 className="cursor-pointer transition-colors *:px-4 *:py-3 hover:bg-muted/50"
-                onClick={() => show(u)}
+                onClick={() => router.push(`/admin/users/${u.id}`)}
               >
                 <td>
-                  <button
-                    type="button"
-                    className="min-h-11 text-left"
-                    aria-haspopup="dialog"
-                    aria-label={`${t.details}: ${u.name}, ${u.email}`}
+                  <Link
+                    href={`/admin/users/${u.id}`}
+                    className="block"
+                    onClick={(e) => e.stopPropagation()}
                   >
                     <span className="block font-medium">{u.name}</span>
                     <span className="block text-muted-foreground">{u.email}</span>
-                  </button>
+                  </Link>
                 </td>
                 <td className="tabular">{dateTime(u.createdAt)}</td>
                 <td className="tabular">{u.lastLoginAt ? dateTime(u.lastLoginAt) : '—'}</td>
@@ -322,98 +237,7 @@ function UserTable({ users }: { users: AdminUser[] }) {
           </tbody>
         </table>
       </div>
-      {selected && <UserDialog user={selected} open={open} onClose={close} />}
     </>
-  );
-}
-
-function UserDialog({
-  user,
-  open,
-  onClose,
-}: {
-  user: AdminUser;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const t = useT();
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      {/* Rendered outside <main>, so it needs its own ph-no-capture (see app/admin/page.tsx). */}
-      <DialogContent className="ph-no-capture" closeLabel={t.common.close}>
-        <DialogHeader>
-          <DialogTitle>{user.name}</DialogTitle>
-          <DialogDescription>{user.email}</DialogDescription>
-        </DialogHeader>
-        <UserDetail user={user} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function UserDetail({ user }: { user: AdminUser }) {
-  const t = useT().admin;
-  const detail = useQuery({
-    queryKey: qk.adminUser(user.id),
-    queryFn: () => api<AdminUserDetail>(`/admin/users/${user.id}`),
-  });
-  if (detail.isError)
-    return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
-  if (!detail.data) return <Skeleton className="h-72 w-full" />;
-
-  const d = detail.data;
-  const facts = [
-    [t.registered, dateTime(user.createdAt)],
-    [t.lastLogin, user.lastLoginAt ? dateTime(user.lastLoginAt) : '—'],
-    [t.lastActivity, d.lastActivityAt ? dateTime(d.lastActivityAt) : '—'],
-    [t.sessions, d.activeSessions],
-    [t.transactions, user.transactionCount],
-    [t.monthlyItems, user.monthlyItemCount],
-    [t.categories, d.categoryCount],
-    [t.currency, d.currency],
-    [t.timezone, user.timezone],
-    [t.userId, user.id],
-  ] as const;
-  return (
-    <div className="space-y-5 text-sm">
-      <dl className="divide-y rounded-xl border">
-        {facts.map(([label, value]) => (
-          <div key={label} className="flex justify-between gap-4 px-3 py-2">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="tabular min-w-0 text-right font-medium break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <section>
-        <h3 className="font-medium">{t.monthsTitle}</h3>
-        {d.months.length === 0 ? (
-          <p className="mt-2 text-muted-foreground">{t.noRecords}</p>
-        ) : (
-          <table className="mt-2 w-full text-left">
-            <thead className="border-b text-muted-foreground">
-              <tr className="*:py-2 *:font-normal">
-                <th scope="col">{t.month}</th>
-                <th scope="col" className="text-right">
-                  {t.transactions}
-                </th>
-                <th scope="col" className="text-right">
-                  {t.monthlyItems}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {d.months.map((m) => (
-                <tr key={m.month} className="tabular *:py-2">
-                  <td>{monthLabel(m.month)}</td>
-                  <td className="text-right">{m.transactions}</td>
-                  <td className="text-right">{m.monthlyItems}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-    </div>
   );
 }
 

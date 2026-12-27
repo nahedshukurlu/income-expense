@@ -31,12 +31,12 @@ export const adminUserSchema = z.object({
 export type AdminUser = z.infer<typeof adminUserSchema>;
 
 /** Activity of one user (still no amounts, descriptions or category names). */
-export const adminUserDetailSchema = z.object({
+export const adminUserDetailSchema = adminUserSchema.extend({
   currency: z.string(),
   categoryCount: z.number().int(),
   /** Logins that are still valid (one per device/browser). */
   activeSessions: z.number().int(),
-  /** Last time a record was added or changed. */
+  /** Last sign-in, use of the app (to about 15 minutes) or change of a record. */
   lastActivityAt: isoDateTimeSchema.nullable(),
   /** Records added per month (user's timezone), newest first; months without any are left out. */
   months: z.array(
@@ -48,6 +48,10 @@ export const adminUserDetailSchema = z.object({
   ),
 });
 export type AdminUserDetail = z.infer<typeof adminUserDetailSchema>;
+
+/** DELETE /admin/users/:id: typing the user's email confirms that it's the right account. */
+export const adminDeleteUserBodySchema = z.object({ email: emailSchema });
+export type AdminDeleteUserBody = z.infer<typeof adminDeleteUserBodySchema>;
 
 export const adminUserListSchema = z.object({
   items: z.array(adminUserSchema),

@@ -2,6 +2,7 @@ import type { FastifyInstance, InjectOptions } from 'fastify';
 import { buildApp } from '../src/app.ts';
 import { createDb, type Db } from '../src/db.ts';
 import { loadEnv } from '../src/env.ts';
+import type { SendMail } from '../src/lib/mailer.ts';
 
 /** 10 Dec 2026, 12:00 in Baku. */
 export const START_TIME = new Date('2026-12-10T08:00:00.000Z');
@@ -27,7 +28,12 @@ export function testDb(): Db {
 }
 
 export function createTestApp(
-  options: { authRateLimit?: number; clock?: TestClock; env?: NodeJS.ProcessEnv } = {},
+  options: {
+    authRateLimit?: number;
+    clock?: TestClock;
+    env?: NodeJS.ProcessEnv;
+    sendMail?: SendMail;
+  } = {},
 ) {
   const clock = options.clock ?? new TestClock();
   const env = loadEnv({
@@ -39,6 +45,8 @@ export function createTestApp(
     WEB_ORIGIN: 'http://localhost:3000',
     ADMIN_EMAIL: undefined,
     ADMIN_PASSWORD_HASH: undefined,
+    BREVO_API_KEY: undefined,
+    MAIL_FROM: undefined,
     ...options.env,
   });
   const app = buildApp({
@@ -46,6 +54,7 @@ export function createTestApp(
     db: testDb(),
     now: clock.now,
     authRateLimit: options.authRateLimit ?? 10_000,
+    sendMail: options.sendMail,
   });
   return { app, clock };
 }

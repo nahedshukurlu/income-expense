@@ -181,6 +181,11 @@ scripts/setup-local-db.sh creates the local role and databases
   Rotation on every refresh; a just-rotated token is accepted once within 20 s (parallel
   requests); reuse after 20 s revokes all of the user's sessions. The web client refreshes
   single-flight: one refresh request, other failed requests wait and retry.
+- **Password reset**: `/forgot-password` emails a link through Brevo's HTTP API (one per user in
+  5 minutes; the answer never tells whether the account exists). The link is signed with the
+  current password hash instead of being stored, so it works once and for one hour; using it
+  ends all of the user's sessions. Links point to the first `WEB_ORIGIN`. The admin password
+  isn't covered: it lives in the environment.
 - **Transactions** are day-level expenses only (expense categories, a date and optional
   time, see above). Categories keep `type EXPENSE | INCOME`.
 - **Monthly items** (`MonthlyItem`, `MonthlyItemAmount`, `MonthlyItemOverride`): income
@@ -229,8 +234,9 @@ scripts/setup-local-db.sh creates the local role and databases
   carry no amounts, descriptions or category names, and autocapture is off because it
   would send the text of clicked elements.
 - **Admin page** (`/admin`, optional): lists registered users (name, email, registration and
-  last sign-in, number of records) and, per user, activity: last change, active sessions,
-  records added per month. Never amounts, descriptions or category names. Sign-in is
+  last sign-in, number of records) and, per user, activity: last activity, active sessions,
+  records added per month. Never amounts, descriptions or category names. A user's account can
+  be deleted permanently (confirmed by typing their email). Sign-in is
   `ADMIN_EMAIL` plus a password of which the API only knows the argon2id hash; without both
   there are no admin routes. The one-hour session is separate from user sessions. To make a
   hash, run in `apps/api`:
@@ -251,6 +257,8 @@ scripts/setup-local-db.sh creates the local role and databases
 | `NODE_ENV`            | `development`                                              | `production` turns on `Secure` cookies                      |
 | `ADMIN_EMAIL`         | `admin@example.com`                                        | optional; admin page email                                  |
 | `ADMIN_PASSWORD_HASH` | `'$argon2id$…'`                                            | optional; admin page password (hash)                        |
+| `BREVO_API_KEY`       | `xkeysib-…`                                                | optional; sends password reset emails                       |
+| `MAIL_FROM`           | `you@example.com`                                          | optional; sender verified in Brevo                          |
 
 **Web** (`apps/web/.env.local`)
 

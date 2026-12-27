@@ -7,6 +7,11 @@ export const SESSION_MAX_MS = 90 * 24 * 60 * 60 * 1000;
 /** A just-rotated refresh token is still accepted once within this window. */
 export const REFRESH_GRACE_MS = 20 * 1000;
 
+/** Lifetime of an emailed password reset link (the email texts say "1 hour"). */
+export const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+/** At most one reset email per user in this time. */
+export const RESET_MAIL_COOLDOWN_MS = 5 * 60 * 1000;
+
 export const ACCESS_COOKIE = 'access_token';
 export const REFRESH_COOKIE = 'refresh_token';
 /** The refresh cookie is only sent to auth endpoints. */

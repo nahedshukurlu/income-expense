@@ -3,6 +3,7 @@ import type { AdminUserDetail, AdminUserList } from '@expense/shared';
 import { hashPassword } from '../../src/lib/password.ts';
 import {
   Agent,
+  DAY,
   MINUTE,
   START_TIME,
   TestClock,
@@ -13,6 +14,7 @@ import {
   insertTransaction,
   registerUser,
   resetDb,
+  testDb,
 } from '../helpers.ts';
 
 const CREDENTIALS = { email: 'admin@example.com', password: 'admin-password' };
@@ -182,6 +184,14 @@ describe('GET /admin/users/:id', () => {
 
     const res = await (await adminAgent()).get(`/api/v1/admin/users/${userId}`);
     expect(res.json<AdminUserDetail>()).toEqual({
+      id: userId,
+      email,
+      name: 'Test',
+      timezone: 'Asia/Baku',
+      createdAt: expect.any(String),
+      lastLoginAt: START_TIME.toISOString(),
+      transactionCount: 1,
+      monthlyItemCount: 1,
       currency: 'AZN',
       categoryCount: Object.keys(cats).length,
       activeSessions: 2,
@@ -191,11 +201,89 @@ describe('GET /admin/users/:id', () => {
     expect(res.body).not.toMatch(/98765|340000|gizli|məxfi|Ərzaq/);
   });
 
+  it('counts signing in and using the app as activity', async () => {
+    const { userId, email, password } = await registerUser(app);
+    const lastActivity = async () =>
+      (await (await adminAgent()).get(`/api/v1/admin/users/${userId}`)).json<AdminUserDetail>()
+        .lastActivityAt;
+
+    clock.advance(60 * MINUTE);
+    const agent = new Agent(app);
+    await agent.post('/api/v1/auth/login', { email, password });
+    expect(await lastActivity()).toBe(clock.now().toISOString());
+
+    // Opening the app a day later without signing in: the web client gets a 401 for the
+    // expired access token and renews the session.
+    const signedInAt = clock.now().toISOString();
+    clock.advance(DAY);
+    expect((await agent.get('/api/v1/auth/me')).statusCode).toBe(401);
+    expect((await agent.post('/api/v1/auth/refresh')).statusCode).toBe(200);
+    expect((await agent.get('/api/v1/auth/me')).statusCode).toBe(200);
+    const detail = (
+      await (await adminAgent()).get(`/api/v1/admin/users/${userId}`)
+    ).json<AdminUserDetail>();
+    expect(detail.lastLoginAt).toBe(signedInAt);
+    expect(detail.lastActivityAt).toBe(clock.now().toISOString());
+  });
+
   it('handles a user without records, and an unknown id', async () => {
     const { userId } = await registerUser(app);
     const admin = await adminAgent();
     const detail = (await admin.get(`/api/v1/admin/users/${userId}`)).json<AdminUserDetail>();
-    expect(detail).toMatchObject({ lastActivityAt: null, months: [], activeSessions: 1 });
+    expect(detail).toMatchObject({
+      lastActivityAt: START_TIME.toISOString(),
+      months: [],
+      activeSessions: 1,
+    });
     expect((await admin.get('/api/v1/admin/users/nope')).statusCode).toBe(404);
+  });
+});
+
+describe('DELETE /admin/users/:id', () => {
+  const remove = (agent: Agent, id: string, email: string) =>
+    agent.delete(`/api/v1/admin/users/${id}`, { email });
+
+  it('deletes the account with all its data and sessions, and nobody else', async () => {
+    const target = await registerUser(app);
+    const other = await registerUser(app);
+    for (const { agent, userId } of [target, other]) {
+      const cats = await categoriesByName(agent);
+      await insertTransaction(userId, cats['EXPENSE:Ərzaq']!.id, 500, START_TIME);
+      await createMonthlyItem(agent, {
+        type: 'INCOME',
+        amountMinor: 100000,
+        categoryId: cats['INCOME:Maaş']!.id,
+        title: 'Maaş',
+        startMonth: '2026-10',
+      });
+    }
+    const admin = await adminAgent();
+    expect((await remove(admin, target.userId, target.email.toUpperCase())).statusCode).toBe(204);
+
+    const counts = (userId: string) =>
+      Promise.all([
+        testDb().user.count({ where: { id: userId } }),
+        testDb().transaction.count({ where: { userId } }),
+        testDb().monthlyItem.count({ where: { userId } }),
+        testDb().refreshToken.count({ where: { userId } }),
+      ]);
+    expect(await counts(target.userId)).toEqual([0, 0, 0, 0]);
+    expect(await testDb().category.count({ where: { userId: target.userId } })).toBe(0);
+    expect(await counts(other.userId)).toEqual([1, 1, 1, 1]);
+    expect((await target.agent.post('/api/v1/auth/refresh')).statusCode).toBe(401);
+    expect((await target.agent.get('/api/v1/auth/me')).statusCode).toBe(401);
+    expect((await remove(admin, target.userId, target.email)).statusCode).toBe(404);
+  });
+
+  it("refuses without an admin session or with another user's email", async () => {
+    const target = await registerUser(app);
+    const other = await registerUser(app);
+    expect((await remove(new Agent(app), target.userId, target.email)).statusCode).toBe(401);
+    // A signed-in user is not an admin.
+    expect((await remove(target.agent, target.userId, target.email)).statusCode).toBe(401);
+    const admin = await adminAgent();
+    expect((await remove(admin, target.userId, other.email)).statusCode).toBe(400);
+    expect((await admin.delete(`/api/v1/admin/users/${target.userId}`)).statusCode).toBe(400);
+    expect(await testDb().user.count()).toBe(2);
   });
 });

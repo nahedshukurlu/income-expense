@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
 import {
+  adminDeleteUserBodySchema,
   adminLoginBodySchema,
   adminUserDetailSchema,
   adminUserListSchema,
@@ -75,5 +77,22 @@ export async function adminRoutes(app: FastifyInstance, opts: AdminRouteOptions)
       schema: { params: idParamsSchema, response: { 200: adminUserDetailSchema } },
     },
     async (request) => service.userDetail(request.params.id),
+  );
+
+  r.delete(
+    '/admin/users/:id',
+    {
+      onRequest: requireAdmin,
+      schema: {
+        params: idParamsSchema,
+        body: adminDeleteUserBodySchema,
+        response: { 204: z.null() },
+      },
+    },
+    async (request, reply) => {
+      await service.deleteUser(request.params.id, request.body);
+      request.log.info({ userId: request.params.id }, 'user deleted by admin');
+      return reply.status(204).send(null);
+    },
   );
 }

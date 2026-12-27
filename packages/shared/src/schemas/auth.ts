@@ -47,4 +47,18 @@ export const deleteMeBodySchema = z.object({
 });
 export type DeleteMeBody = z.infer<typeof deleteMeBodySchema>;
 
+export const forgotPasswordBodySchema = z.object({
+  email: emailSchema,
+  /** Language of the email. */
+  locale: z.enum(['az', 'en', 'ru']).default('az'),
+});
+export type ForgotPasswordBody = z.infer<typeof forgotPasswordBodySchema>;
+
+export const resetPasswordBodySchema = z.object({
+  /** From the emailed link. */
+  token: z.string().min(1).max(200),
+  password: passwordSchema,
+});
+export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>;
+
 export const okResponseSchema = z.object({ ok: z.literal(true) });
